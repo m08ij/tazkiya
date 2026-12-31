@@ -1,0 +1,248 @@
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const main = $('#main'), C = window.COURSE, KEY = 'tazkiya', PASS = 3;
+
+/* ---------- الحفظ ---------- */
+const blank = () => ({ id: Math.random().toString(36).slice(2, 10), name: '', done: {}, quiz: {}, task: {}, weeks: {}, trips: {}, people: [] });
+let S = blank(), canSave = true;
+try {
+  const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (raw && typeof raw === 'object') { const b = blank(); S = { ...b, ...raw }; for (const k of ['done', 'quiz', 'task', 'weeks', 'trips']) if (!S[k] || typeof S[k] !== 'object') S[k] = {}; if (!Array.isArray(S.people)) S.people = []; }
+} catch { /* بيانات تالفة أو تخزين محجوب: نبدأ من جديد */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { if (canSave) toast('المتصفح يمنع الحفظ، فلن يبقى تقدّمك بعد إغلاق الصفحة'); canSave = false; } };
+let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
+
+/* ---------- التقدّم ---------- */
+const lid = (u, i) => `${u.id}-${i + 1}`;
+const passed = u => (S.quiz[u.id]?.s || 0) >= PASS;
+const parts = u => [...u.lessons.map((l, i) => ({ h: 'l/' + lid(u, i), t: l.t, on: !!S.done[lid(u, i)] })), { h: 'q/' + u.id, t: 'اختبار الوحدة', on: passed(u) }, { h: 't/' + u.id, t: 'الواجب التطبيقي', on: !!(S.task[u.id] || '').trim() }];
+const full = u => parts(u).slice(0, -1).every(x => x.on);
+const all = () => C.flatMap(parts);
+const started = () => all().some(x => x.on);
+const nextPart = () => all().find(x => !x.on);
+const nowUnit = () => C.find(u => !full(u));
+const goUnit = u => (parts(u).find(x => !x.on) || parts(u)[0]).h;
+
+/* ---------- الرسوم ---------- */
+let ln = 0;
+const lamp = (v = 1) => { const i = 'g' + (++ln); return `<svg class="lamp" style="--v:${v}" viewBox="0 0 120 200" aria-hidden="true"><defs><radialGradient id="${i}"><stop offset="0" stop-color="#FFF6D8"/><stop offset=".4" stop-color="#FFDD8A" stop-opacity=".75"/><stop offset="1" stop-color="#F6C453" stop-opacity="0"/></radialGradient></defs><g class="sw"><path d="M60 0V34" stroke="#C68E22" stroke-width="3"/><circle cx="60" cy="38" r="6" fill="none" stroke="#E0A93A" stroke-width="3"/><path d="M60 44C61 56 88 58 90 78H30C32 58 59 56 60 44Z" fill="#D79D2E"/><path d="M26 78H94V86H26Z" fill="#F0BE50"/><path d="M30 86H90L100 118 86 160H34L20 118Z" fill="#1B4552"/><path class="pane" d="M30 86H90L100 118 86 160H34L20 118Z" fill="#E9B44C" fill-opacity=".62"/><circle class="halo" cx="60" cy="122" r="58" fill="url(#${i})"/><path class="fl" d="M60 96C64 110 74 116 74 130A14 14 0 0 1 46 130C46 118 58 112 60 96Z" fill="#FFF9E6"/><path d="M30 86L20 118 34 160M90 86L100 118 86 160M60 86V94M20 118H36M84 118H100M46 160V146M74 160V146" fill="none" stroke="#D79D2E" stroke-width="3.5" stroke-linejoin="round"/><path d="M32 160H88V168H32ZM42 168H78L70 180H50Z" fill="#D79D2E"/><path d="M60 180V192" stroke="#D79D2E" stroke-width="4" stroke-linecap="round"/></g></svg>`; };
+
+/* ---------- كتل المحتوى ---------- */
+const PAL = { up: ['#7A4A3C', '#7D5B2C', '#5F662F', '#3C6A46', '#1F6B57', '#175A66', '#0F3F50'], down: ['#F6D58B', '#F0B56B', '#DE8C55', '#C4603B', '#9A3A22', '#5E1F12'] };
+const block = b => {
+  const [k, x, y, z, w] = b;
+  switch (k) {
+    case 'p': return `<p>${esc(x)}</p>`;
+    case 'a': { const v = window.AYAT[`${x}|${y}`]; return v ? `<blockquote class="aya">﴿${esc(v[0])}﴾<footer><a href="https://quran.com/${v[2]}" target="_blank" rel="noopener">${esc(v[1])}</a></footer></blockquote>` : ''; }
+    case 'h': return `<blockquote class="had">«${esc(x)}»<footer>${esc(y)}</footer></blockquote>`;
+    case 'q': return `<blockquote class="say-q">${esc(x)}<footer>${esc(y)}</footer></blockquote>`;
+    case 'note': return `<section class="note"><h3>${esc(x)}</h3><p>${esc(y)}</p></section>`;
+    case 'list': return `<section class="lst"><h3>${esc(x)}</h3><ul>${y.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`;
+    case 'cards': return `<div class="quad">${x.map(c => `<div class="t-${c[2]}"><h3>${esc(c[0])}</h3><p>${esc(c[1])}</p></div>`).join('')}</div>`;
+    case 'duo': { const u = i => i.map(t => `<li>${esc(t)}</li>`).join(''); return `<div class="duo"><div class="up"><h3>${esc(x)}</h3><ul>${u(y)}</ul></div><div class="dn"><h3>${esc(z)}</h3><ul>${u(w)}</ul></div></div>`; }
+    case 'steps': return `<ol class="steps">${x.map(s => `<li><b>${esc(s[0])}</b>${s[1] ? `<p>${esc(s[1])}</p>` : ''}</li>`).join('')}</ol>`;
+    case 'tbl': return `<div class="tbl st"><table><thead><tr>${x.map(t => `<th scope="col">${esc(t)}</th>`).join('')}</tr></thead><tbody>${y.map(r => `<tr>${r.map((c, i) => i ? `<td data-l="${esc(x[i])}">${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    case 'stair': { const n = y.length, pal = PAL[x]; return `<div class="stair ${x}" style="--n:${n}"><div class="cols">${y.map((s, i) => { const up = x === 'up', c = pal[Math.round(i * (pal.length - 1) / Math.max(1, n - 1))], hgt = 34 + 66 * (up ? i : n - 1 - i) / Math.max(1, n - 1); return `<button type="button" data-stair="${esc(s[1])}" aria-pressed="${!i}" style="--k:${i};height:${hgt}%;background:${c};color:${!up && i < 3 ? '#14272E' : '#fff'}">${esc(s[0])}</button>`; }).join('')}</div><div class="out" aria-live="polite"><b>${esc(y[0][0])}</b><p>${esc(y[0][1])}</p></div></div>`; }
+  }
+  return '';
+};
+
+/* ---------- الصفحات ---------- */
+const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['journal', 'دفتر المحاسبة'], ['measure', 'قياسي'], ['coach', 'المدرّب'], ['cert', 'الشهادة']];
+const page = (title, lead, body) => `<div class="wrap page"><div class="head"><h1>${title}</h1>${lead ? `<p class="mut">${lead}</p>` : ''}</div>${body}</div>`;
+const P = {};
+
+P.home = () => {
+  const nu = nowUnit(), np = nextPart();
+  return ['الرئيسية', `<section class="hero"><div class="wrap"><div class="say"><h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء. تتعلم، وتختبر قرارك، وتحاسب نفسك.</p><div class="row"><a class="btn lit" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : started() ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line" href="#journey">جرّب موقفًا حيًّا</a></div></div>
+  <ol class="climb" aria-label="وحدات البرنامج">${C.map((u, i) => { const now = nu ? nu === u : i === 7; return `<li style="--i:${i + 1}" class="${full(u) ? 'done' : now ? 'now' : ''}">${now ? lamp(1) : ''}<a href="#${goUnit(u)}" aria-label="الوحدة ${u.id}: ${u.name}${full(u) ? '، مكتملة' : ''}"><b>${u.id}</b>${u.name}</a></li>`; }).join('')}</ol></div></section>
+  <section class="sec"><div class="wrap split"><div class="stack"><h2>كيف يسير البرنامج؟</h2><ol class="how"><li><div><b>قِس نفسك أولًا</b>عشر عبارات تعرف بها أين تقف الآن.</div></li><li><div><b>ادرس وحدة</b>دروس قصيرة، ثم أربعة أسئلة، ثم واجب من حياتك.</div></li><li><div><b>حاسب نفسك كل ليلة</b>عشر علامات في دفتر أسبوعي لا يراه غيرك.</div></li><li><div><b>قِس مرة ثانية</b>قارن النتيجتين واستلم شهادة الإتمام.</div></li></ol></div>
+  <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة وفي التقرير الذي ترسله إلى مدرّبك. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>
+  <section class="sec"><div class="wrap"><div class="band"><div class="stack"><h2>ماذا ستفعل لو لم يرك أحد؟</h2><p>موقفان من الحياة. كل اختيار سبب، والمشهد التالي هو النتيجة. راقب ضوء القلب كيف يخفت أو يعود.</p><div class="row"><a class="btn lit" href="#journey">ادخل الرحلة</a></div></div>${lamp(.45)}</div></div></section>`, () => {
+    const h = $('.hero'), l = $('.climb .lamp'); if (!l) return; const a = h.getBoundingClientRect(), b = l.getBoundingClientRect();
+    h.style.setProperty('--mx', b.left + b.width / 2 - a.left + 'px'); h.style.setProperty('--my', b.top + b.height / 2 - a.top + 'px');
+  }];
+};
+
+const links = (u, cur) => `<ul class="links">${parts(u).map(x => `<li><a href="#${x.h}"${x.h === cur ? ' aria-current="page"' : ''}><span class="dot${x.on ? ' on' : ''}" aria-hidden="true">${x.on ? '✓' : ''}</span>${x.t}</a></li>`).join('')}</ul>`;
+P.path = () => {
+  const a = all(), n = a.filter(x => x.on).length;
+  return ['المسار', page('المسار', 'رُتّبت الوحدات ليبني بعضها على بعض، وكلها مفتوحة لك.', `<div class="stack" style="margin-bottom:38px"><p><b>أنجزت ${n} من ${a.length}</b></p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div><ol class="units">${C.map(u => `<li class="unit${full(u) ? ' full' : ''}"><span class="no">${u.id}</span><div><h2>${u.name}</h2><p class="mut">${u.sum}</p></div>${links(u)}</li>`).join('')}</ol>`)];
+};
+const side = (u, cur) => `<aside aria-label="محتوى الوحدة"><h3>${u.name}</h3>${links(u, cur)}</aside>`;
+const crumb = u => `<p class="crumb"><a href="#path">المسار</a>، الوحدة ${u.id}</p>`;
+const around = cur => { const a = all(), i = a.findIndex(x => x.h === cur); return [a[i - 1], a[i + 1]]; };
+
+P.l = id => {
+  const [a, b] = (id || '').split('-').map(Number), u = C[a - 1], l = u?.lessons[b - 1]; if (!l) return;
+  const cur = 'l/' + id, [pv, nx] = around(cur);
+  return [l.t, `<div class="wrap page lesson"><article>${crumb(u)}<h1>${l.t}</h1>${l.b.map(block).join('')}<div class="flow">${pv ? `<a class="btn line" href="#${pv.h}">السابق</a>` : '<span></span>'}<button class="btn" data-act="done" data-id="${id}" data-next="${nx.h}">${S.done[id] ? 'التالي: ' + nx.t : 'أتممت الدرس'}</button></div></article>${side(u, cur)}</div>`];
+};
+P.q = id => {
+  const u = C[id - 1]; if (!u) return; const old = S.quiz[id];
+  return ['اختبار ' + u.name, `<div class="wrap page lesson"><article>${crumb(u)}<h1>اختبار: ${u.name}</h1><p>أربعة أسئلة، وتجتازها بثلاث إجابات صحيحة. يمكنك الإعادة متى شئت.${old ? ` أفضل نتيجة لك: ${old.s} من 4.` : ''}</p><form class="stack" data-form="quiz" data-id="${id}">${u.quiz.map((x, i) => `<fieldset><legend>${x[0]}</legend>${x[1].map((o, k) => [Math.random(), o, k]).sort((m, n) => m[0] - n[0]).map(([, o, k]) => `<label class="opt"><input type="radio" name="q${i}" value="${k}" required>${o}</label>`).join('')}<p class="why" hidden>${x[2]}</p></fieldset>`).join('')}<div class="row"><button class="btn">صحّح إجاباتي</button></div></form><div id="res" tabindex="-1"></div></article>${side(u, 'q/' + id)}</div>`];
+};
+P.t = id => {
+  const u = C[id - 1]; if (!u) return; const nx = C[id];
+  return ['واجب ' + u.name, `<div class="wrap page lesson"><article>${crumb(u)}<h1>الواجب التطبيقي</h1><p>${u.task}</p><form class="stack" data-form="task" data-id="${id}"><label class="f">إجابتك<textarea name="a" maxlength="3000">${esc(S.task[id])}</textarea></label><p class="mut">تبقى إجابتك في هذا المتصفح، ولا تصل إلى مدرّبك إلا إذا اخترت إرفاقها.</p><div class="row"><button class="btn">احفظ الواجب</button><a class="btn line" href="#${nx ? 'l/' + nx.id + '-1' : 'measure'}">${nx ? 'الوحدة التالية: ' + nx.name : 'القياس البعدي'}</a></div></form></article>${side(u, 't/' + id)}</div>`];
+};
+
+/* الرحلة */
+P.journey = () => ['الرحلة التفاعلية', page('الرحلة التفاعلية', 'اختر أولًا ما تظن أنك ستفعله حقًّا، لا ما ينبغي أن تفعله. ثم أعد الرحلة واختر الأفضل، ولاحظ الفرق.', `<div class="trips">${Object.entries(JOURNEYS).map(([k, j]) => { const ends = Object.keys(j.nodes).filter(n => j.nodes[n].end), seen = (S.trips[k] || []).length; return `<section class="tripcard"><h2>${j.name}</h2><p>${j.intro}</p>${seen ? `<p>اكتشفت ${seen} من ${ends.length} نهايات.</p>` : ''}<a class="btn lit" href="#j/${k}">ابدأ الموقف</a></section>`; }).join('')}</div>`)];
+let trip = null;
+P.j = k => {
+  const j = JOURNEYS[k]; if (!j) return; if (!trip || trip.k !== k) trip = { k, path: [j.start] };
+  const n = j.nodes[trip.path.at(-1)];
+  if (n.end) { const s = S.trips[k] = S.trips[k] || [], id = trip.path.at(-1); if (!s.includes(id)) { s.push(id); save(); } }
+  return [j.name, `<section class="trip" style="--v:${n.v}"><div class="wrap"><div class="stack"><p class="crumb"><a href="#journey">الرحلة التفاعلية</a>، ${j.name}</p>${trip.path.length < 2 ? '' : `<ol class="trail" aria-label="خطواتك">${trip.path.map(p => `<li>${j.nodes[p].t}</li>`).join('')}</ol>`}<h1 tabindex="-1">${n.t}</h1><p class="story">${n.x}</p>
+  ${n.w ? `<p class="whisper"><small>الصوت الذي يهمس</small>«${n.w}»</p>` : ''}
+  ${n.r ? `<dl class="state" style="width:100%"><dt>السبب</dt><dd>${n.r[0]}</dd><dt>النتيجة</dt><dd>${n.r[1]}</dd></dl>` : ''}
+  ${n.c ? `<div class="choice" role="group" aria-label="ماذا تفعل؟"><h2>ماذا تفعل؟</h2>${n.c.map(c => `<button data-act="choose" data-to="${c[1]}">${c[0]}</button>`).join('')}</div>` : ''}
+  ${block(n.e)}
+  <div class="row">${n.end ? `<button class="btn lit" data-act="restart">أعد التجربة</button><a class="btn line" href="#${n.go[1]}">اقرأ: ${n.go[0]}</a>` : trip.path.length > 1 ? '<button class="btn line" data-act="undo">ارجع خطوة</button>' : ''}</div></div>
+  <div class="side">${lamp(n.v)}<dl class="state"><dt>النفس</dt><dd>${n.s[0]}</dd><dt>الروح</dt><dd>${n.s[1]}</dd><dt>العقل</dt><dd>${n.s[2]}</dd></dl></div></div></section>`];
+};
+
+/* المحاسبة: الأسبوع يبدأ السبت */
+const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const satOf = off => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 1) % 7 + off * 7); return d; };
+let wk = 0;
+const weak = w => { const c = HABITS.map((_, i) => DAYS.filter((_, d) => w[`${i}-${d}`]).length), m = Math.min(...c); return Object.keys(w).length ? `الصف الأضعف حتى الآن: «${HABITS[c.indexOf(m)]}» (${m} من 7). اجعله شرطك للأسبوع القادم.` : 'اضغط المربع لتضع العلامة. لا تجمع درجة، بل ابحث عن الصف الأضعف.'; };
+P.journal = () => {
+  const st = satOf(wk), w = S.weeks[dkey(st)] || {}, today = dkey(new Date());
+  const ds = DAYS.map((n, i) => { const d = new Date(st); d.setDate(d.getDate() + i); return { n, t: `${d.getDate()}/${d.getMonth() + 1}`, now: dkey(d) === today }; });
+  return ['دفتر المحاسبة', page('دفتر المحاسبة', 'خمس دقائق قبل النوم. هذا بينك وبين ربك، ولا يدخل في تقرير المدرّب.', `<div class="stack"><div class="row noprint"><button class="btn line" data-act="week" data-d="-1">الأسبوع السابق</button><b>${wk === 0 ? 'هذا الأسبوع' : `أسبوع ${ds[0].t}`}</b><button class="btn line" data-act="week" data-d="1"${wk >= 0 ? ' disabled' : ''}>الأسبوع التالي</button><button class="btn text" data-act="print">اطبع الورقة</button></div>
+  <div class="tbl jr"><table><thead><tr><th scope="col">هل فعلت اليوم؟</th>${ds.map(d => `<th scope="col" class="${d.now ? 'td' : ''}">${d.n}<small>${d.t}</small></th>`).join('')}</tr></thead><tbody>${HABITS.map((x, i) => `<tr><th scope="row">${x}</th>${ds.map((d, k) => `<td class="${d.now ? 'td' : ''}"><button class="tickb" data-act="tick" data-k="${i}-${k}" aria-pressed="${!!w[`${i}-${k}`]}" aria-label="${x}، ${d.n}">✓</button></td>`).join('')}</tr>`).join('')}</tbody></table></div><p id="weak" class="note" aria-live="polite">${weak(w)}</p>${block(['a', '75:14', ''])}</div>`)];
+};
+
+/* القياس */
+const SC = ['أبدًا', 'نادرًا', 'أحيانًا', 'غالبًا', 'دائمًا'];
+let measuring = null;
+const sum = a => a.reduce((x, y) => x + y, 0);
+P.measure = () => {
+  const mode = measuring || (!S.pre ? 'pre' : null);
+  if (mode) return ['قياسي', page(mode === 'pre' ? 'القياس القبلي' : 'القياس البعدي', 'أجب عمّا حدث فعلًا في آخر أسبوعين. هذا المقياس للتأمل الشخصي، وليس تشخيصًا.', `<form class="stack" data-form="measure" data-mode="${mode}" style="max-width:780px">${MEASURE.map((m, i) => `<fieldset><legend>${m}</legend><div class="scale">${SC.map((s, k) => `<label><input type="radio" name="m${i}" value="${k + 1}" required>${s}</label>`).join('')}</div></fieldset>`).join('')}<div class="row"><button class="btn">احفظ القياس</button>${measuring && S.pre ? '<button type="button" class="btn text" data-act="measure" data-mode="">إلغاء</button>' : ''}</div></form>`)];
+  const o = S.post, low = S.pre.indexOf(Math.min(...(o || S.pre))), lowI = (o || S.pre).indexOf(Math.min(...(o || S.pre)));
+  return ['قياسي', page('قياسي', o ? `القبلي ${sum(S.pre)} من 50، والبعدي ${sum(o)} من 50.` : `نتيجتك القبلية ${sum(S.pre)} من 50. أعد القياس بعد أن تنهي الوحدات.`, `<div class="stack"><div class="note"><h3>ابدأ من هنا</h3><p>أقل عبارة عندك الآن: «${MEASURE[lowI < 0 ? low : lowI]}».</p></div><div class="panel cmp">${MEASURE.map((m, i) => `<div><span>${m}</span><div class="bars"><span>قبل</span><div class="bar pre"><i style="width:${S.pre[i] * 20}%"></i></div><b>${S.pre[i]}</b>${o ? `<span>بعد</span><div class="bar"><i style="width:${o[i] * 20}%"></i></div><b>${o[i]}</b>` : ''}</div></div>`).join('')}</div><div class="row"><button class="btn" data-act="measure" data-mode="post">${o ? 'أعد القياس البعدي' : 'ابدأ القياس البعدي'}</button><button class="btn text" data-act="measure" data-mode="pre">أعد القياس القبلي</button>${o && C.every(full) ? '<a class="btn lit" href="#cert">افتح شهادتك</a>' : ''}</div></div>`)];
+};
+
+/* المدرّب: تبادل رمز بلا خادم */
+const enc = o => 'TZK1.' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const dec = s => {
+  const m = String(s).replace(/\s+/g, '').match(/TZK1\.([\w-]+)/); if (!m) throw 0;
+  const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+  const num = (v, a, b) => Math.min(b, Math.max(a, Math.round(Number(v) || 0))), arr = v => Array.isArray(v) && v.length === 10 ? v.map(x => num(x, 1, 5)) : null;
+  if (typeof o.i !== 'string' || !o.i || !Array.isArray(o.q)) throw 0;
+  return { i: o.i.slice(0, 20), n: String(o.n || 'بلا اسم').slice(0, 60), l: num(o.l, 0, 99), q: C.map((_, k) => o.q[k] == null ? null : num(o.q[k], 0, 4)), a: arr(o.a), b: arr(o.b), t: C.map((_, k) => String(o.t?.[k] || '').slice(0, 3000)), d: num(o.d, 0, 9e12) };
+};
+let withTask = false;
+const LN = C.reduce((n, u) => n + u.lessons.length, 0);
+const report = () => enc({ i: S.id, n: S.name, l: Object.keys(S.done).length, q: C.map(u => S.quiz[u.id]?.s ?? null), a: S.pre || null, b: S.post || null, t: withTask ? C.map(u => S.task[u.id] || '') : [], d: Date.now() });
+P.coach = () => ['المدرّب', page('المدرّب', 'المنصة تعمل بلا خادم، فينتقل التقدّم بين المتدرّب والمدرّب برمز ينسخه الأول ويلصقه الثاني.', `<div class="split"><section class="panel stack"><h2>أنا متدرّب</h2><p>أرسل هذا الرمز إلى مدرّبك. فيه اسمك ودروسك ونتائج الاختبارات والقياس، وليس فيه دفتر المحاسبة.</p><label class="opt"><input type="checkbox" id="wt"${withTask ? ' checked' : ''}>أرفق إجابات الواجبات</label><label class="f">رمز التقدّم<textarea class="code" id="code" readonly>${report()}</textarea></label><div class="row"><button class="btn" data-act="copy">انسخ الرمز</button>${navigator.share ? '<button class="btn line" data-act="share">شارك</button>' : ''}</div></section>
+  <form class="panel stack" data-form="import"><h2>أنا مدرّب</h2><p>الصق رمز المتدرّب لتضيفه إلى قائمتك. الرمز الأحدث يحلّ محلّ القديم.</p><label class="f">رمز المتدرّب<textarea class="code" name="c" required></textarea></label><button class="btn">أضف المتدرّب</button></form></div>
+  <section class="stack" style="margin-top:44px"><h2>المتدرّبون</h2>${S.people.length ? `<div class="tbl st people"><table><thead><tr><th>الاسم</th><th>الدروس</th><th>الاختبارات المجتازة</th><th>القياس</th><th>آخر رمز</th><th>إجراء</th></tr></thead><tbody>${S.people.map((x, i) => `<tr><th scope="row">${esc(x.n)}</th><td data-l="الدروس">${x.l} من ${LN}</td><td data-l="الاختبارات المجتازة">${x.q.filter(v => v >= PASS).length} من 8</td><td data-l="القياس">${x.a ? sum(x.a) + (x.b ? ' ثم ' + sum(x.b) : '') + ' من 50' : 'لم يقِس بعد'}</td><td data-l="آخر رمز">${new Date(x.d).toLocaleDateString('ar-u-nu-latn-ca-gregory')}</td><td data-l="إجراء">${x.t.some(Boolean) ? `<button class="btn text" data-act="tasks" data-i="${i}">الواجبات</button>` : ''}<button class="btn danger" data-act="drop" data-i="${i}">أزل</button></td></tr>`).join('')}</tbody></table></div><div id="tasks" class="stack" tabindex="-1"></div>` : '<p class="mut">لا يوجد متدرّبون بعد. الصق أول رمز في خانة المدرّب ليظهر هنا.</p>'}</section>
+  <section class="stack" style="margin-top:44px"><h2>بياناتي</h2><p class="mut">نزّل نسخة احتياطية قبل تغيير الجهاز أو مسح المتصفح.</p><div class="row"><button class="btn line" data-act="backup">نزّل نسخة احتياطية</button><button class="btn line" data-act="pick">استرجع نسخة</button><input type="file" id="file" accept="application/json,.json" hidden><button class="btn danger" data-act="wipe">امسح كل بياناتي</button></div></section>`)];
+
+/* الشهادة */
+P.cert = () => {
+  const left = C.filter(u => !full(u));
+  if (left.length) return ['الشهادة', page('الشهادة', 'تصدر الشهادة بعد إتمام الدروس واجتياز اختبارات الوحدات الثماني.', `<div class="stack"><p><b>بقي لك ${left.length === 1 ? 'وحدة واحدة' : left.length === 2 ? 'وحدتان' : left.length + ' وحدات'}</b></p><ul class="links" style="max-width:560px">${left.map(u => `<li><a href="#${goUnit(u)}"><span class="dot" aria-hidden="true"></span>${u.id}. ${u.name}</a></li>`).join('')}</ul></div>`)];
+  if (!S.name) return ['الشهادة', page('أتممت البرنامج', 'اكتب اسمك كما تريده أن يظهر في الشهادة.', `<form class="panel stack" data-form="name" style="max-width:520px"><label class="f">الاسم<input type="text" name="name" maxlength="60" required></label><button class="btn">أصدر الشهادة</button></form>`)];
+  if (!S.finished) { S.finished = dkey(new Date()); save(); }
+  return ['الشهادة', page('أتممت البرنامج', 'يسقط الإنسان حين يترك الرجوع، ويرتقي حين يجعل الرجوع عادة.', `<div class="stack"><canvas id="cv" width="1600" height="1130" role="img" aria-label="شهادة إتمام باسم ${esc(S.name)}"></canvas><div class="row"><button class="btn" data-act="png">نزّل الشهادة</button><a class="btn line" href="#home">غيّر الاسم</a></div></div>`), drawCert];
+};
+async function drawCert() {
+  const cv = $('#cv'); if (!cv) return; const g = cv.getContext('2d');
+  try { await Promise.all(['700 90px "Reem Kufi"', '500 40px "Reem Kufi"', '400 36px "IBM Plex Sans Arabic"'].map(f => document.fonts.load(f, 'شهادة'))); } catch { /* نكمل بخط بديل */ }
+  g.direction = 'rtl'; g.textAlign = 'center';
+  const bg = g.createRadialGradient(800, 250, 40, 800, 420, 1050); bg.addColorStop(0, '#1F6078'); bg.addColorStop(1, '#0B2530'); g.fillStyle = bg; g.fillRect(0, 0, 1600, 1130);
+  g.strokeStyle = 'rgba(246,196,83,.16)'; g.lineWidth = 2;
+  for (let x = 0; x <= 1600; x += 100) for (let y = 15; y <= 1130; y += 100) for (const r of [0, Math.PI / 4]) { g.save(); g.translate(x, y); g.rotate(r); g.strokeRect(-27, -27, 54, 54); g.restore(); }
+  g.fillStyle = 'rgba(11,37,48,.86)'; g.fillRect(100, 100, 1400, 930); g.strokeStyle = '#F6C453'; g.lineWidth = 5; g.strokeRect(70, 70, 1460, 990); g.lineWidth = 1.5; g.strokeRect(86, 86, 1428, 958);
+  const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(lamp(1).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="400" '));
+  try { await im.decode(); g.drawImage(im, 720, 70, 160, 267); } catch { /* الشهادة صالحة بلا رسم */ }
+  const T = (t, y, f, c, mw = 1240) => { g.font = f; g.fillStyle = c; g.fillText(t, 800, y, mw); };
+  T('شهادة إتمام', 445, '700 90px "Reem Kufi",Tahoma', '#F6C453'); T('تشهد منصة تزكية أن', 545, '400 36px "IBM Plex Sans Arabic",Tahoma', '#DCE9EC');
+  T(S.name, 660, '700 78px "Reem Kufi",Tahoma', '#FFF4D4'); T('أتمّ البرنامج التدريبي «النفس والروح والعقل»', 755, '500 42px "Reem Kufi",Tahoma', '#DCE9EC');
+  T(`ثماني وحدات، ${LN} درسًا، وثمانية اختبارات`, 825, '400 34px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA'); T(S.finished.split('-').reverse().map(Number).join(' / '), 950, '400 32px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA');
+}
+
+P.sources = () => ['المراجع', page('المراجع ومنهج التوثيق', 'الأمانة في النقل جزء من التزكية.', `<div class="split"><section class="stack"><h2>كتب العلماء</h2><ul class="src">${SOURCES.map(s => `<li><b>${s[1]}</b><br>${s[0]}<br><span class="mut">مواضع النقل: ${s[2]}</span></li>`).join('')}</ul><p class="mut">أرقام الصفحات بحسب ترقيم المكتبة الشاملة.</p></section><div class="stack"><section class="stack"><h2>كيف وثّقنا؟</h2><p>المحتوى مبني على ملف «النفس والروح والعقل: بين تزكية النفس واتباع الهوى».</p><p>نصوص الآيات من نص مشروع تنزيل عبر واجهة alquran.cloud، وقد يُقتطع من الآية موضع الشاهد. اضغط اسم السورة تحت أي آية لتفتحها كاملة.</p><p>أحاديث البخاري ومسلم صحيحة، وما سواهما مذكور برقمه، ودرجات السنن بحسب الألباني غالبًا.</p><p>الجداول والأمثلة اليومية والمقياس والأسئلة صياغة توضيحية، وليست من كلام العلماء.</p><p>في المسائل الشرعية الخاصة يُسأل أهل العلم، وفي الأعراض النفسية يُراجع المختص.</p></section><section class="stack"><h2>أقوال مشهورة تركناها</h2><ul class="src"><li>«أعدى عدوك نفسك التي بين جنبيك»: ذكر العراقي أن في إسناده أحد الوضّاعين.</li><li>«رجعنا من الجهاد الأصغر إلى الجهاد الأكبر»: قال البيهقي إن في إسناده ضعفًا.</li><li>«الكيّس من دان نفسه»: حسّنه الترمذي وضعّفه الألباني وغيره، فلم يُبنَ عليه حكم.</li></ul></section><section class="stack"><h2>دراسات وإرشادات</h2><ul class="src"><li>لالي وزملاؤها (2010)، كيف تتكوّن العادات، كلية لندن الجامعية.</li><li>تحليل تلوي (2024)، إعادة تفسير الموقف والصلابة النفسية.</li><li>تجربة عشوائية (2023)، التنشيط السلوكي المكيّف للمسلمين.</li><li>منظمة الصحة العالمية (2022/2023)، إرشادات برامج دعم الوالدين.</li></ul></section></div></div>`)];
+
+/* ---------- التوجيه ---------- */
+const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey' };
+function render(keep) {
+  const [r, id] = (location.hash.slice(1) || 'home').split('/');
+  if (r === 'main') return;
+  if (r !== 'j') trip = null; if (r !== 'measure') measuring = null; if (r !== 'journal') wk = 0;
+  const own = Object.prototype.hasOwnProperty.call(P, r);
+  const out = (own && P[r](id)) || ['غير موجودة', page('هذه الصفحة غير موجودة', 'ربما تغيّر الرابط.', '<a class="btn" href="#path">افتح المسار</a>')];
+  document.title = `${out[0]} | منصة تزكية`; main.innerHTML = out[1]; out[2]?.();
+  $('#nav').innerHTML = NAV.map(([h, t]) => `<a href="#${h}"${(TAB[r] || r) === h ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+  $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
+  if (!keep) { scrollTo({ top: 0, behavior: 'instant' }); main.focus({ preventScroll: true }); }
+}
+const go = h => location.hash.slice(1) === h ? render() : location.hash = h;
+const dl = (url, name) => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); };
+
+const ACT = {
+  done(b) { S.done[b.dataset.id] = 1; save(); go(b.dataset.next); },
+  choose(b) { trip.path.push(b.dataset.to); render(); $('.trip h1').focus({ preventScroll: true }); },
+  undo() { trip.path.pop(); render(); }, restart() { trip = { k: trip.k, path: trip.path.slice(0, 1) }; render(); },
+  week(b) { wk = Math.min(0, wk + +b.dataset.d); render(true); }, print() { print(); },
+  tick(b) { const k = dkey(satOf(wk)), w = S.weeks[k] = S.weeks[k] || {}; if (w[b.dataset.k]) delete w[b.dataset.k]; else w[b.dataset.k] = 1; b.setAttribute('aria-pressed', !!w[b.dataset.k]); save(); $('#weak').textContent = weak(w); },
+  measure(b) { measuring = b.dataset.mode || null; render(); },
+  async copy() { const c = $('#code'); try { await navigator.clipboard.writeText(c.value); toast('نُسخ الرمز'); } catch { c.select(); toast(document.execCommand('copy') ? 'نُسخ الرمز' : 'حُدّد الرمز، انسخه يدويًا'); } },
+  async share() { try { await navigator.share({ title: 'تقدّمي في منصة تزكية', text: $('#code').value }); } catch { /* أُلغيت المشاركة */ } },
+  drop(b) { const x = S.people[b.dataset.i]; if (confirm(`إزالة ${x.n} من قائمتك؟`)) { S.people.splice(b.dataset.i, 1); save(); render(true); } },
+  tasks(b) { const x = S.people[b.dataset.i]; $('#tasks').innerHTML = `<h3>واجبات ${esc(x.n)}</h3>` + x.t.map((t, i) => t ? `<div class="panel"><b>${C[i].name}</b><p style="white-space:pre-wrap">${esc(t)}</p></div>` : '').join(''); $('#tasks').focus(); },
+  backup() { const u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); dl(u, `tazkiya-${dkey(new Date())}.json`); setTimeout(() => URL.revokeObjectURL(u), 5000); },
+  pick() { $('#file').click(); },
+  wipe() { if (confirm('سيُمسح تقدّمك ودفترك وقائمة المتدرّبين نهائيًا من هذا المتصفح. هل تتابع؟')) { try { localStorage.removeItem(KEY); } catch { /* لا شيء محفوظ */ } S = blank(); applyTheme(); toast('مُسحت بياناتك'); go('home'); } },
+  png() { dl($('#cv').toDataURL('image/png'), 'tazkiya-certificate.png'); }
+};
+document.addEventListener('click', e => {
+  const st = e.target.closest('[data-stair]');
+  if (st) { const w = st.closest('.stair'); $$('button', w).forEach(b => b.setAttribute('aria-pressed', b === st)); $('.out', w).innerHTML = `<b>${esc(st.textContent)}</b><p>${esc(st.dataset.stair)}</p>`; return; }
+  const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act]?.(b);
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'wt') { withTask = e.target.checked; $('#code').value = report(); }
+  if (e.target.id === 'file' && e.target.files[0]) e.target.files[0].text().then(t => {
+    const o = JSON.parse(t); if (!o || typeof o.done !== 'object' || typeof o.quiz !== 'object' || !o.done || !o.quiz || typeof o.id !== 'string') throw 0;
+    if (!confirm('ستحلّ النسخة محلّ بياناتك الحالية. هل تتابع؟')) return;
+    localStorage.setItem(KEY, JSON.stringify(o)); location.reload();
+  }).catch(() => toast('هذا الملف ليس نسخة احتياطية صالحة'));
+});
+document.addEventListener('submit', e => {
+  const f = e.target, d = new FormData(f), id = f.dataset.id; e.preventDefault();
+  switch (f.dataset.form) {
+    case 'name': S.name = String(d.get('name')).trim(); save(); render(true); toast(S.name ? 'حُفظ الاسم' : 'حُذف الاسم'); break;
+    case 'task': S.task[id] = String(d.get('a')); save(); render(true); toast('حُفظ الواجب'); break;
+    case 'measure': S[f.dataset.mode] = MEASURE.map((_, i) => +d.get('m' + i)); measuring = null; save(); render(); toast('حُفظ القياس'); break;
+    case 'import': try { const x = dec(d.get('c')), i = S.people.findIndex(p => p.i === x.i); i < 0 ? S.people.push(x) : S.people[i] = x; save(); render(true); toast(i < 0 ? 'أُضيف المتدرّب' : 'حُدّث المتدرّب'); } catch { toast('الرمز غير مكتمل. اطلب من المتدرّب نسخه كاملًا'); } break;
+    case 'quiz': {
+      const u = C[id - 1]; let s = 0;
+      $$('fieldset', f).forEach((fs, i) => { const v = d.get('q' + i); if (v === '0') s++; $$('.opt', fs).forEach(o => { const r = $('input', o); r.disabled = true; if (r.value === '0') o.classList.add('ok'); else if (r.value === v) o.classList.add('no'); }); $('.why', fs).hidden = false; });
+      if (s > (S.quiz[id]?.s ?? -1)) S.quiz[id] = { s }; save(); $('.btn', f).hidden = true;
+      const ok = s >= PASS; $('.lesson aside').outerHTML = side(u, 'q/' + id);
+      $('#res').innerHTML = `<div class="res stack${ok ? '' : ' bad'}"><h2>${s} من 4</h2><p>${ok ? 'اجتزت الاختبار. بقي أن تطبّق ما تعلمته.' : 'راجع الشرح تحت كل سؤال، ثم أعد المحاولة.'}</p><div class="row">${ok ? `<a class="btn" href="#t/${id}">افتح الواجب</a>` : ''}<button class="btn line" data-act="again">أعد الاختبار</button></div></div>`; $('#res').focus();
+    }
+  }
+});
+ACT.again = () => render();
+
+/* الضوء يتبع المؤشر في مشهد البداية */
+main.addEventListener('pointermove', e => { const h = e.pointerType === 'mouse' && e.target.closest('.hero'); if (h) { const r = h.getBoundingClientRect(); h.style.setProperty('--mx', e.clientX - r.left + 'px'); h.style.setProperty('--my', e.clientY - r.top + 'px'); } });
+
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function applyTheme() { if (S.theme) document.documentElement.dataset.theme = S.theme; else delete document.documentElement.dataset.theme; $('#theme').textContent = isDark() ? 'وضع النهار' : 'وضع الليل'; }
+$('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; save(); applyTheme(); };
+$('#menu').onclick = e => { const o = $('#nav').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
+$('.skip').onclick = e => { e.preventDefault(); main.focus(); };
+$('#mark').innerHTML = lamp(1);
+applyTheme(); addEventListener('hashchange', () => render()); render();
+})();
