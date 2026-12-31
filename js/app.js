@@ -5,11 +5,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const main = $('#main'), C = window.COURSE, KEY = 'tazkiya', PASS = 3;
 
 /* ---------- الحفظ ---------- */
-const blank = () => ({ id: Math.random().toString(36).slice(2, 10), name: '', done: {}, quiz: {}, task: {}, weeks: {}, trips: {}, people: [] });
+const blank = () => ({ id: Math.random().toString(36).slice(2, 10), name: '', done: {}, quiz: {}, task: {}, weeks: {}, trips: {}, cards: {}, people: [] });
 let S = blank(), canSave = true;
 try {
   const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (raw && typeof raw === 'object') { const b = blank(); S = { ...b, ...raw }; for (const k of ['done', 'quiz', 'task', 'weeks', 'trips']) if (!S[k] || typeof S[k] !== 'object') S[k] = {}; if (!Array.isArray(S.people)) S.people = []; }
+  if (raw && typeof raw === 'object') { const b = blank(); S = { ...b, ...raw }; for (const k of ['done', 'quiz', 'task', 'weeks', 'trips', 'cards']) if (!S[k] || typeof S[k] !== 'object') S[k] = {}; if (!Array.isArray(S.people)) S.people = []; }
 } catch { /* بيانات تالفة أو تخزين محجوب: نبدأ من جديد */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { if (canSave) toast('المتصفح يمنع الحفظ، فلن يبقى تقدّمك بعد إغلاق الصفحة'); canSave = false; } };
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
@@ -51,19 +51,21 @@ const block = b => {
 };
 
 /* ---------- الصفحات ---------- */
-const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['journal', 'دفتر المحاسبة'], ['measure', 'قياسي'], ['coach', 'المدرّب'], ['cert', 'الشهادة']];
-const page = (title, lead, body) => `<div class="wrap page"><div class="head"><h1>${title}</h1>${lead ? `<p class="mut">${lead}</p>` : ''}</div>${body}</div>`;
+const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['coach', 'المدرّب'], ['cert', 'الشهادة'], ['search', 'بحث']];
+let route = 'home', first = true;
+const page = (title, lead, body) => `<section class="lead"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
 const P = {};
 
 const star = (u, cls = '') => `<span class="star ${cls}">${ICON[u.id]}</span>`;
 const cnt = u => parts(u).filter(x => x.on).length;
 P.home = () => {
   const nu = nowUnit(), np = nextPart(), a = all(), n = a.filter(x => x.on).length, on = started(), cu = np && C.find(u => parts(u).some(x => x.h === np.h));
-  return ['الرئيسية', `<section class="hero"><div class="wrap"><div class="say"><h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line big" href="#path">تصفّح الوحدات</a></div></div>
+  return ['الرئيسية', `<section class="hero${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line big" href="#path">تصفّح الوحدات</a></div></div>
   <ol class="climb" aria-label="وحدات البرنامج">${C.map((u, i) => { const now = nu ? nu === u : i === 7; return `<li style="--i:${i + 1}" class="${full(u) ? 'done' : now ? 'now' : ''}">${i === 7 ? GATE(C.filter(full).length / 8) : ''}${now ? lamp(1) : ''}<a href="#${goUnit(u)}" aria-label="الوحدة ${u.id}: ${u.name}${full(u) ? '، مكتملة' : ''}"><b>${u.id}</b><span>${u.name}</span></a></li>`; }).join('')}</ol></div></section>
   <div class="wrap"><div class="here">${cu ? star(cu, 'gold') + `<div><p class="mut">${on ? 'محطتك التالية' : 'محطتك الأولى'}</p><p class="big">${np.t}</p><p class="mut">الوحدة ${cu.id}: ${cu.name}</p></div>` : `<div><p class="big">أتممت كل المحطات</p></div>`}<div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div></div></div>
   <section class="sec"><div class="wrap"><div class="head"><h2>ثماني وحدات، تبدأ بك وتنتهي بالطمأنينة</h2></div><ul class="tiles">${C.map(u => `<li><a href="#${goUnit(u)}" class="c${u.id}">${star(u)}<h3>${u.id}. ${u.name}</h3><p>${u.sum}</p><span class="st">${full(u) ? 'مكتملة' : cnt(u) ? `أنجزت ${cnt(u)} من ${parts(u).length}` : `${u.lessons.length} دروس واختبار`}</span></a></li>`).join('')}</ul></div></section>
-  <section class="sec"><div class="wrap"><div class="band"><div class="stack"><h2>ماذا ستفعل لو لم يرك أحد؟</h2><p>موقفان من الحياة. كل اختيار سبب، والمشهد التالي هو النتيجة. راقب ضوء القلب كيف يخفت أو يعود.</p><div class="row"><a class="btn lit big" href="#journey">ادخل الرحلة</a></div></div><div class="dim">${lamp(1)}${lamp(.5)}${lamp(.08)}</div></div></div></section>
+  <section class="sec"><div class="wrap"><div class="band"><div class="stack"><h2>ماذا ستفعل لو لم يرك أحد؟</h2><p>أربعة مواقف من الحياة. كل اختيار سبب، والمشهد التالي هو النتيجة. راقب ضوء القلب كيف يخفت أو يعود.</p><div class="row"><a class="btn lit big" href="#journey">ادخل الرحلة</a></div></div><div class="dim">${lamp(1)}${lamp(.5)}${lamp(.08)}</div></div></div></section>
+  <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>
   <section class="sec"><div class="wrap split"><div class="stack"><h2>كيف يسير البرنامج؟</h2><ol class="how"><li><div><b>قِس نفسك أولًا</b>عشر عبارات تعرف بها أين تقف الآن. <a href="#measure">ابدأ القياس</a></div></li><li><div><b>ادرس وحدة</b>دروس قصيرة، ثم أربعة أسئلة، ثم واجب من حياتك.</div></li><li><div><b>حاسب نفسك كل ليلة</b>عشر علامات في <a href="#journal">دفتر أسبوعي</a> لا يراه غيرك.</div></li><li><div><b>قِس مرة ثانية</b>قارن النتيجتين واستلم شهادة الإتمام.</div></li></ol></div>
   <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة وفي التقرير الذي ترسله إلى مدرّبك. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>`, () => {
     const h = $('.hero'), l = $('.climb .lamp'); if (!l) return; const p = h.getBoundingClientRect(), b = l.getBoundingClientRect();
@@ -93,7 +95,7 @@ P.q = id => {
   const old = S.quiz[id], N = u.quiz.length, cur = 'q/' + id, title = 'اختبار الوحدة', meta = 'أربعة أسئلة، وتجتازها بثلاث إجابات صحيحة. يمكنك الإعادة متى شئت.';
   if (qz.i >= N) {
     const s = qz.ans.filter(k => k === 0).length, ok = s >= PASS;
-    return ['نتيجة ' + u.name, shell(u, cur, title, meta, `<div class="res stack${ok ? '' : ' bad'}"><h2 id="qh" tabindex="-1">${s} من ${N}</h2><p>${ok ? 'اجتزت الاختبار. بقي أن تطبّق ما تعلمته.' : 'لم تجتز بعد. راجع ما فاتك ثم أعد المحاولة.'}</p><div class="row">${ok ? `<a class="btn big" href="#t/${id}">افتح الواجب</a>` : ''}<button class="btn ${ok ? 'line' : 'big'}" data-act="again">أعد الاختبار</button></div></div>${s < N ? `<section class="lst"><h3>راجع هذه</h3><ul>${u.quiz.map((x, i) => qz.ans[i] ? `<li><b>${x[0]}</b><br>${x[1][0]}. ${x[2]}</li>` : '').join('')}</ul></section>` : ''}`)];
+    return ['نتيجة ' + u.name, shell(u, cur, title, meta, `${ok && full(u) ? `<div class="cheer">${lamp(1)}<div><h2>أضأت مشكاة الوحدة ${u.id}</h2><p>أتممت «${u.name}». ${C.filter(full).length < 8 ? `بقي ${8 - C.filter(full).length} من ثماني مشكاوات.` : 'اكتملت المشكاوات الثماني، وشهادتك جاهزة.'}</p></div></div>` : ''}<div class="res stack${ok ? '' : ' bad'}"><h2 id="qh" tabindex="-1">${s} من ${N}</h2><p>${ok ? 'اجتزت الاختبار. بقي أن تطبّق ما تعلمته.' : 'لم تجتز بعد. راجع ما فاتك ثم أعد المحاولة.'}</p><div class="row">${ok ? `<a class="btn big" href="#t/${id}">افتح الواجب</a>` : ''}<button class="btn ${ok ? 'line' : 'big'}" data-act="again">أعد الاختبار</button></div></div>${s < N ? `<section class="lst"><h3>راجع هذه</h3><ul>${u.quiz.map((x, i) => qz.ans[i] ? `<li><b>${x[0]}</b><br>${x[1][0]}. ${x[2]}</li>` : '').join('')}</ul></section>` : ''}`)];
   }
   const x = u.quiz[qz.i], got = qz.ans[qz.i], done = got !== undefined;
   return ['اختبار ' + u.name, shell(u, cur, title, meta + (old ? ` أفضل نتيجة لك: ${old.s} من ${N}.` : ''), `<div class="qcard"><p class="mut">السؤال ${qz.i + 1} من ${N}</p><h2 id="qh" tabindex="-1">${x[0]}</h2><div class="opts" role="group" aria-labelledby="qh">${qz.ord[qz.i].map(k => `<button class="ans${done && k === 0 ? ' ok' : done && k === got ? ' no' : ''}" data-act="ans" data-k="${k}"${done ? ' disabled' : ''}><span>${x[1][k]}</span>${done && k === 0 ? '<b>الصحيح</b>' : done && k === got ? '<b>إجابتك</b>' : ''}</button>`).join('')}</div>${done ? `<div class="fb ${got ? 'no' : 'ok'}"><p id="fb" tabindex="-1"><b>${got ? 'ليست هذه.' : 'أحسنت، صحيح.'}</b> ${x[2]}</p><button class="btn big" data-act="nextq">${qz.i + 1 < N ? 'السؤال التالي' : 'اعرض النتيجة'}</button></div>` : ''}</div>`)];
@@ -104,7 +106,7 @@ P.t = id => {
 };
 
 /* الرحلة */
-P.journey = () => ['الرحلة التفاعلية', page('الرحلة التفاعلية', 'اختر أولًا ما تظن أنك ستفعله حقًّا، لا ما ينبغي أن تفعله. ثم أعد الرحلة واختر الأفضل، ولاحظ الفرق.', `<div class="trips">${Object.entries(JOURNEYS).map(([k, j]) => { const ends = Object.keys(j.nodes).filter(n => j.nodes[n].end), seen = (S.trips[k] || []).length; return `<section class="tripcard"><h2>${j.name}</h2><p>${j.intro}</p>${seen ? `<p>اكتشفت ${seen} من ${ends.length} نهايات.</p>` : ''}<a class="btn lit" href="#j/${k}">ابدأ الموقف</a></section>`; }).join('')}</div>`)];
+P.journey = () => ['الرحلة التفاعلية', page('الرحلة التفاعلية', 'اختر أولًا ما تظن أنك ستفعله حقًّا، لا ما ينبغي أن تفعله. ثم أعد الرحلة واختر الأفضل، ولاحظ الفرق.', `<div class="trips">${Object.entries(JOURNEYS).map(([k, j]) => { const ends = Object.keys(j.nodes).filter(n => j.nodes[n].end), seen = S.trips[k] || []; return `<section class="tripcard"><div class="tt">${ICON[k]}<h2>${j.name}</h2></div><p>${j.intro}</p><div class="ends">${ends.map(n => `<span class="${seen.includes(n) ? 'on' : ''}">${lamp(seen.includes(n) ? j.nodes[n].v : 0)}<small>${seen.includes(n) ? j.nodes[n].t : 'لم تُكتشف'}</small></span>`).join('')}</div><a class="btn lit big" href="#j/${k}">${seen.length ? 'جرّب طريقًا آخر' : 'ابدأ الموقف'}</a></section>`; }).join('')}</div>`)];
 let trip = null;
 P.j = k => {
   const j = JOURNEYS[k]; if (!j) return; if (!trip || trip.k !== k) trip = { k, path: [j.start] };
@@ -124,12 +126,16 @@ const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 
 const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const satOf = off => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 1) % 7 + off * 7); return d; };
 let wk = 0;
+const dayCount = d => { const s = new Date(d), i = (s.getDay() + 1) % 7; s.setDate(s.getDate() - i); const w = S.weeks[dkey(s)] || {}; return HABITS.filter((_, h) => w[`${h}-${i}`]).length; };
+const daysAgo = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
+const streak = () => { let n = 0, i = dayCount(daysAgo(0)) ? 0 : 1; while (n < 999 && dayCount(daysAgo(i++))) n++; return n; };
+const heat = () => { const k = streak(); return `<h2>آخر ثلاثين يومًا</h2><p>${k > 1 ? `حاسبت نفسك <b>${k}</b> ${k === 2 ? 'يومين' : k < 11 ? 'أيام' : 'يومًا'} متتابعة. لا تكسر السلسلة الليلة.`.replace('<b>2</b> يومين', '<b>يومين</b>') : 'كل مربع يوم. يزداد نوره بعدد العلامات التي وضعتها فيه.'}</p><div class="heat" role="img" aria-label="عدد العلامات في آخر ثلاثين يومًا">${Array.from({ length: 30 }, (_, i) => { const d = daysAgo(29 - i), c = dayCount(d); return `<i style="--c:${c / 10}" title="${d.getDate()}/${d.getMonth() + 1}: ${c} من 10"><span>${d.getDate()}</span></i>`; }).join('')}</div>`; };
 const weak = w => { const c = HABITS.map((_, i) => DAYS.filter((_, d) => w[`${i}-${d}`]).length), m = Math.min(...c); return Object.keys(w).length ? `الصف الأضعف حتى الآن: «${HABITS[c.indexOf(m)]}» (${m} من 7). اجعله شرطك للأسبوع القادم.` : 'اضغط المربع لتضع العلامة. لا تجمع درجة، بل ابحث عن الصف الأضعف.'; };
 P.journal = () => {
   const st = satOf(wk), w = S.weeks[dkey(st)] || {}, today = dkey(new Date());
   const ds = DAYS.map((n, i) => { const d = new Date(st); d.setDate(d.getDate() + i); return { n, t: `${d.getDate()}/${d.getMonth() + 1}`, now: dkey(d) === today }; });
   return ['دفتر المحاسبة', page('دفتر المحاسبة', 'خمس دقائق قبل النوم. هذا بينك وبين ربك، ولا يدخل في تقرير المدرّب.', `<div class="stack"><div class="row noprint"><button class="btn line" data-act="week" data-d="-1">الأسبوع السابق</button><b>${wk === 0 ? 'هذا الأسبوع' : `أسبوع ${ds[0].t}`}</b><button class="btn line" data-act="week" data-d="1"${wk >= 0 ? ' disabled' : ''}>الأسبوع التالي</button><button class="btn text" data-act="print">اطبع الورقة</button></div>
-  <div class="tbl jr"><table><thead><tr><th scope="col">هل فعلت اليوم؟</th>${ds.map(d => `<th scope="col" class="${d.now ? 'td' : ''}">${d.n}<small>${d.t}</small></th>`).join('')}</tr></thead><tbody>${HABITS.map((x, i) => `<tr><th scope="row">${x}</th>${ds.map((d, k) => `<td class="${d.now ? 'td' : ''}"><button class="tickb" data-act="tick" data-k="${i}-${k}" aria-pressed="${!!w[`${i}-${k}`]}" aria-label="${x}، ${d.n}">✓</button></td>`).join('')}</tr>`).join('')}</tbody></table></div><p id="weak" class="note" aria-live="polite">${weak(w)}</p>${block(['a', '75:14', ''])}</div>`)];
+  <div class="tbl jr"><table><thead><tr><th scope="col">هل فعلت اليوم؟</th>${ds.map(d => `<th scope="col" class="${d.now ? 'td' : ''}">${d.n}<small>${d.t}</small></th>`).join('')}</tr></thead><tbody>${HABITS.map((x, i) => `<tr><th scope="row">${x}</th>${ds.map((d, k) => `<td class="${d.now ? 'td' : ''}"><button class="tickb" data-act="tick" data-k="${i}-${k}" aria-pressed="${!!w[`${i}-${k}`]}" aria-label="${x}، ${d.n}">✓</button></td>`).join('')}</tr>`).join('')}</tbody></table></div><p id="weak" class="note" aria-live="polite">${weak(w)}</p><section class="panel stack noprint" id="heat">${heat()}</section>${block(['a', '75:14', ''])}</div>`)];
 };
 
 /* القياس */
@@ -142,6 +148,55 @@ P.measure = () => {
   const o = S.post, low = S.pre.indexOf(Math.min(...(o || S.pre))), lowI = (o || S.pre).indexOf(Math.min(...(o || S.pre)));
   return ['قياسي', page('قياسي', o ? `القبلي ${sum(S.pre)} من 50، والبعدي ${sum(o)} من 50.` : `نتيجتك القبلية ${sum(S.pre)} من 50. أعد القياس بعد أن تنهي الوحدات.`, `<div class="stack"><div class="note"><h3>ابدأ من هنا</h3><p>أقل عبارة عندك الآن: «${MEASURE[lowI < 0 ? low : lowI]}».</p></div><div class="panel cmp">${MEASURE.map((m, i) => `<div><span>${m}</span><div class="bars"><span>قبل</span><div class="bar pre"><i style="width:${S.pre[i] * 20}%"></i></div><b>${S.pre[i]}</b>${o ? `<span>بعد</span><div class="bar"><i style="width:${o[i] * 20}%"></i></div><b>${o[i]}</b>` : ''}</div></div>`).join('')}</div><div class="row"><button class="btn" data-act="measure" data-mode="post">${o ? 'أعد القياس البعدي' : 'ابدأ القياس البعدي'}</button><button class="btn text" data-act="measure" data-mode="pre">أعد القياس القبلي</button>${o && C.every(full) ? '<a class="btn lit" href="#cert">افتح شهادتك</a>' : ''}</div></div>`)];
 };
+
+/* الأدوات */
+const deck = (() => { const m = new Map(); C.forEach(u => u.lessons.forEach(l => l.b.forEach(b => { if (b[0] !== 'a' && b[0] !== 'h') return; const k = b[0] === 'a' ? `a|${b[1]}|${b[2]}` : `h|${b[2]}|${b[1].slice(0, 24)}`; if (!m.has(k)) m.set(k, { k, b, u }); }))); return [...m.values()]; })();
+const due = () => { const t = dkey(new Date()); return deck.filter(c => S.cards[c.k] && S.cards[c.k].d <= t); };
+const fresh = () => deck.filter(c => !S.cards[c.k]);
+function toolTiles() {
+  const d = due().length, today = dayCount(daysAgo(0));
+  return `<ul class="tiles four">${[
+    ['now', 'c3', 'لحظة الآن', 'غضب أو حزن أو خاطرة تلحّ؟ أربع خطوات قصيرة مع ضوء تتنفّس معه.', 'افتحها وقت الشدة'],
+    ['cards', 'c2', 'بطاقات الحفظ', 'آيات وأحاديث الدروس، تعود إليك في وقتها حتى تثبت.', d ? `${d} للمراجعة اليوم` : `${Object.keys(S.cards).length} من ${deck.length} بدأت حفظها`],
+    ['journal', 'c1', 'دفتر المحاسبة', 'عشر علامات قبل النوم، ونظرة على آخر ثلاثين يومًا.', today ? `وضعت ${today} من 10 اليوم` : 'لم تحاسب نفسك اليوم بعد'],
+    ['measure', 'c4', 'قياسي', 'قِس نفسك قبل البرنامج وبعده، وقارن.', S.post ? 'قارن النتيجتين' : S.pre ? 'أتممت القياس القبلي' : 'لم تبدأ القياس بعد']
+  ].map(([h, c, t, p, st]) => `<li><a href="#${h}" class="${c}"><span class="star">${ICON[h]}</span><h3>${t}</h3><p>${p}</p><span class="st">${st}</span></a></li>`).join('')}</ul>`;
+}
+P.tools = () => ['أدواتي', page('أدواتي', 'التغيير يحدث بين الدروس. هذه الأدوات لما تفعله كل يوم.', toolTiles())];
+
+let nw = null;
+P.now = id => {
+  const n = NOW.find(x => x.id === id);
+  if (!n) { nw = null; return ['لحظة الآن', page('ماذا يحدث معك الآن؟', 'اختر الأقرب، وسنمشي معك أربع خطوات.', `<ul class="feel">${NOW.map(x => `<li><a href="#now/${x.id}">${x.t}</a></li>`).join('')}</ul>`)]; }
+  if (!nw || nw.id !== id) nw = { id, i: 0 };
+  const i = nw.i, N = n.s.length, end = i >= N, v = .3 + .7 * i / N;
+  return [n.t, `<section class="trip calm" style="--v:${v}"><div class="wrap"><div class="stack"><p class="crumb"><a href="#now">لحظة الآن</a>، ${n.t}</p>${n.n ? `<p class="whisper help">${n.n}</p>` : ''}${end ? `<h1 id="qh" tabindex="-1">أحسنت. مرّت الموجة الأولى.</h1>${block(n.e)}<p class="story">إن عادت، فأعد الخطوات. هذا هو الجهاد الذي يقوّي قلبك.</p><div class="row"><a class="btn lit big" href="#home">عد إلى الرئيسية</a><button class="btn line big" data-act="nowback">أعد الخطوات</button></div>` : `<p class="crumb">الخطوة ${i + 1} من ${N}</p><h1 id="qh" class="huge" tabindex="-1">${n.s[i]}</h1><div class="row"><button class="btn lit big" data-act="nownext">فعلتها</button></div>`}</div><div class="side"><div class="breathe">${lamp(v)}</div><p class="bt"><span>شهيق</span><span>زفير</span></p><p class="mut2">تنفّس ببطء مع الضوء</p></div></div></section>`];
+};
+
+/* بطاقات الحفظ: كل نجاح يبعد الموعد القادم */
+const GAP = [1, 3, 7, 14, 30, 60];
+let cd = null;
+P.cards = () => {
+  const q = [...due(), ...fresh()], n = Object.keys(S.cards).length, solid = deck.filter(c => (S.cards[c.k]?.b || 0) >= 3).length;
+  if (!cd || !deck.includes(cd.c)) cd = { c: q[0], open: false };
+  const c = cd.c, stats = `<div class="nums"><div><b>${due().length}</b>للمراجعة اليوم</div><div><b>${n}</b>بدأت حفظها</div><div><b>${solid}</b>ثبتت</div><div><b>${deck.length}</b>مجموع البطاقات</div></div>`;
+  if (!c) { const nx = Object.values(S.cards).map(x => x.d).sort()[0]; return ['بطاقات الحفظ', page('بطاقات الحفظ', 'راجع قليلًا كل يوم.', `<div class="stack">${stats}<div class="res"><h3>أتممت مراجعة اليوم</h3><p>موعد البطاقة القادمة ${nx ? nx.split('-').reverse().map(Number).join('/') : 'غدًا'}.</p></div></div>`)]; }
+  const aya = c.b[0] === 'a', txt = aya ? AYAT[`${c.b[1]}|${c.b[2]}`][0] : c.b[1], ref = aya ? AYAT[`${c.b[1]}|${c.b[2]}`][1] : c.b[2], w = txt.split(' '), hint = w.slice(0, Math.min(4, Math.max(1, Math.floor(w.length / 3)))).join(' ');
+  return ['بطاقات الحفظ', page('بطاقات الحفظ', 'أكمل النص من ذاكرتك، ثم أظهره وتحقّق.', `<div class="stack">${stats}<div class="flash${cd.open ? ' open' : ''}"><p class="mut">${aya ? 'آية' : 'حديث'}، من وحدة «${c.u.name}»</p>${cd.open ? `<div id="qh" tabindex="-1">${block(c.b)}</div><div class="row"><button class="btn big" data-act="know">تذكّرتها</button><button class="btn line big" data-act="again2">أراجعها غدًا</button></div>` : `<p class="hint ${aya ? 'q' : ''}" id="qh" tabindex="-1">${esc(hint)} …</p><p class="mut">${esc(ref)}</p><button class="btn big" data-act="flip">أظهر النص</button>`}</div></div>`)];
+};
+
+/* البحث */
+const norm = t => String(t).replace(/[\u064b-\u0652\u0670\u06d6-\u06ed\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const flat = b => b[0] === 'art' ? [] : b[0] === 'a' ? [(v => v ? `﴿${v[0]}﴾ ${v[1]}` : '')(AYAT[`${b[1]}|${b[2]}`])] : b[0] === 'h' || b[0] === 'q' ? [`«${b[1]}» ${b[2]}`] : b[0] === 'tbl' ? b[2].map(r => r.join('، ')) : b[0] === 'cards' || b[0] === 'steps' ? b[1].map(x => x.slice(0, 2).filter(Boolean).join(': ')) : b[0] === 'stair' ? b[2].map(x => x.join(': ')) : b.slice(1).flat().filter(x => typeof x === 'string');
+let IDX = null, term = '';
+const find = t => {
+  IDX = IDX || C.flatMap(u => u.lessons.map((l, i) => ({ u, h: 'l/' + lid(u, i), t: l.t, x: l.b.flatMap(flat).map(s => [s, norm(s)]) })));
+  const ws = norm(t).trim().split(/\s+/).filter(w => w.length > 1); if (!ws.length) return '<p class="mut">اكتب كلمة من حرفين فأكثر، مثل: التوبة، الغضب، الصبر.</p>';
+  const hit = n => ws.every(w => n.includes(w)), rs = IDX.map(l => ({ l, ti: hit(norm(l.t)), m: l.x.filter(x => hit(x[1])) })).filter(r => r.ti || r.m.length).sort((a, b) => b.ti - a.ti || b.m.length - a.m.length);
+  if (!rs.length) return `<p>لا نتائج لـ «${esc(t)}». جرّب كلمة أقصر أو مرادفًا.</p>`;
+  return `<p class="mut">وجدنا نتائج في ${rs.length} ${rs.length > 2 && rs.length < 11 ? 'دروس' : 'درسًا'}</p>${rs.map(r => `<a class="hit c${r.l.u.id}" href="#${r.l.h}"><b>${r.l.t}</b><small>الوحدة ${r.l.u.id}: ${r.l.u.name}</small>${r.m.slice(0, 2).map(x => `<span>${esc(x[0].length > 170 ? x[0].slice(0, 170) + '…' : x[0])}</span>`).join('')}</a>`).join('')}`;
+};
+P.search = () => ['بحث', page('ابحث في المنهج', 'في الدروس والآيات والأحاديث وأقوال العلماء. لا يلزم التشكيل.', `<div class="stack" style="max-width:820px"><label class="f">كلمة البحث<input type="text" id="qs" value="${esc(term)}" autocomplete="off" enterkeyhint="search"></label><div class="chips">${['التوبة', 'الغضب', 'الصبر', 'الصاحب', 'الشيطان', 'الرضا'].map(w => `<button data-act="word">${w}</button>`).join('')}</div><div id="hits" class="stack" aria-live="polite">${find(term)}</div></div>`)];
 
 /* المدرّب: تبادل رمز بلا خادم */
 const enc = o => 'TZK1.' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -163,7 +218,7 @@ P.coach = () => ['المدرّب', page('المدرّب', 'المنصة تعمل
 /* الشهادة */
 P.cert = () => {
   const left = C.filter(u => !full(u));
-  if (left.length) return ['الشهادة', page('الشهادة', 'تصدر الشهادة بعد إتمام الدروس واجتياز اختبارات الوحدات الثماني.', `<div class="stack"><p><b>بقي لك ${left.length === 1 ? 'وحدة واحدة' : left.length === 2 ? 'وحدتان' : left.length + ' وحدات'}</b></p><ul class="links" style="max-width:560px">${left.map(u => `<li><a href="#${goUnit(u)}"><span class="dot" aria-hidden="true"></span>${u.id}. ${u.name}</a></li>`).join('')}</ul></div>`)];
+  if (left.length) return ['الشهادة', page('الشهادة', 'أضئ المشكاوات الثماني لتصدر شهادتك. تُضاء كل واحدة بإتمام دروس الوحدة واجتياز اختبارها.', `<div class="shelf">${C.map(u => { const f = full(u), ps = parts(u).slice(0, -1); return `<a href="#${goUnit(u)}">${lamp(f ? 1 : .55 * ps.filter(x => x.on).length / ps.length)}<b>${u.name}</b><span>${f ? 'مضاءة' : `${ps.filter(x => x.on).length} من ${ps.length}`}</span></a>`; }).join('')}</div>`)];
   if (!S.name) return ['الشهادة', page('أتممت البرنامج', 'اكتب اسمك كما تريده أن يظهر في الشهادة.', `<form class="panel stack" data-form="name" style="max-width:520px"><label class="f">الاسم<input type="text" name="name" maxlength="60" required></label><button class="btn">أصدر الشهادة</button></form>`)];
   if (!S.finished) { S.finished = dkey(new Date()); save(); }
   return ['الشهادة', page('أتممت البرنامج', 'يسقط الإنسان حين يترك الرجوع، ويرتقي حين يجعل الرجوع عادة.', `<div class="stack"><canvas id="cv" width="1600" height="1130" role="img" aria-label="شهادة إتمام باسم ${esc(S.name)}"></canvas><div class="row"><button class="btn" data-act="png">نزّل الشهادة</button><a class="btn line" href="#home">غيّر الاسم</a></div></div>`), drawCert];
@@ -187,16 +242,17 @@ async function drawCert() {
 P.sources = () => ['المراجع', page('المراجع ومنهج التوثيق', 'الأمانة في النقل جزء من التزكية.', `<div class="split"><section class="stack"><h2>كتب العلماء</h2><ul class="src">${SOURCES.map(s => `<li><b>${s[1]}</b><br>${s[0]}<br><span class="mut">مواضع النقل: ${s[2]}</span></li>`).join('')}</ul><p class="mut">أرقام الصفحات بحسب ترقيم المكتبة الشاملة.</p></section><div class="stack"><section class="stack"><h2>كيف وثّقنا؟</h2><p>المحتوى مبني على ملف «النفس والروح والعقل: بين تزكية النفس واتباع الهوى».</p><p>نصوص الآيات من نص مشروع تنزيل عبر واجهة alquran.cloud، وقد يُقتطع من الآية موضع الشاهد. اضغط اسم السورة تحت أي آية لتفتحها كاملة.</p><p>أحاديث البخاري ومسلم صحيحة، وما سواهما مذكور برقمه، ودرجات السنن بحسب الألباني غالبًا.</p><p>الجداول والأمثلة اليومية والمقياس والأسئلة صياغة توضيحية، وليست من كلام العلماء.</p><p>في المسائل الشرعية الخاصة يُسأل أهل العلم، وفي الأعراض النفسية يُراجع المختص.</p></section><section class="stack"><h2>أقوال مشهورة تركناها</h2><ul class="src"><li>«أعدى عدوك نفسك التي بين جنبيك»: ذكر العراقي أن في إسناده أحد الوضّاعين.</li><li>«رجعنا من الجهاد الأصغر إلى الجهاد الأكبر»: قال البيهقي إن في إسناده ضعفًا.</li><li>«الكيّس من دان نفسه»: حسّنه الترمذي وضعّفه الألباني وغيره، فلم يُبنَ عليه حكم.</li></ul></section><section class="stack"><h2>دراسات وإرشادات</h2><ul class="src"><li>لالي وزملاؤها (2010)، كيف تتكوّن العادات، كلية لندن الجامعية.</li><li>تحليل تلوي (2024)، إعادة تفسير الموقف والصلابة النفسية.</li><li>تجربة عشوائية (2023)، التنشيط السلوكي المكيّف للمسلمين.</li><li>منظمة الصحة العالمية (2022/2023)، إرشادات برامج دعم الوالدين.</li></ul></section></div></div>`)];
 
 /* ---------- التوجيه ---------- */
-const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey' };
+const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools' };
 function render(keep) {
   const [r, id] = (location.hash.slice(1) || 'home').split('/');
   if (r === 'main') return;
-  if (r !== 'j') trip = null; if (r !== 'q') qz = null; if (r !== 'measure') measuring = null; if (r !== 'journal') wk = 0;
+  if (r !== 'j') trip = null; if (r !== 'q') qz = null; if (r !== 'now') nw = null; if (r !== 'cards') cd = null; route = r; if (r !== 'measure') measuring = null; if (r !== 'journal') wk = 0;
   const own = Object.prototype.hasOwnProperty.call(P, r);
   const out = (own && P[r](id)) || ['غير موجودة', page('هذه الصفحة غير موجودة', 'ربما تغيّر الرابط.', '<a class="btn" href="#path">افتح المسار</a>')];
-  document.title = `${out[0]} | منصة تزكية`; main.innerHTML = out[1]; out[2]?.();
+  document.title = `${out[0]} | منصة تزكية`; main.innerHTML = out[1]; out[2]?.(); first = false;
+  if (!keep && !matchMedia('(prefers-reduced-motion:reduce)').matches) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   $('#nav').innerHTML = NAV.map(([h, t]) => `<a href="#${h}"${(TAB[r] || r) === h ? ' aria-current="page"' : ''}>${t}</a>`).join('');
-  $('#tabs').innerHTML = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['journal', 'المحاسبة'], ['measure', 'قياسي']].map(([h, t]) => `<a href="#${h}"${(TAB[r] || r) === h ? ' aria-current="page"' : ''}>${ICON[h]}${t}</a>`).join('');
+  $('#tabs').innerHTML = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['search', 'بحث']].map(([h, t]) => `<a href="#${h}"${(TAB[r] || r) === h ? ' aria-current="page"' : ''}>${ICON[h]}${t}</a>`).join('');
   $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
   if (!keep) { scrollTo({ top: 0, behavior: 'instant' }); main.focus({ preventScroll: true }); }
 }
@@ -208,7 +264,7 @@ const ACT = {
   choose(b) { trip.path.push(b.dataset.to); render(); $('.trip h1').focus({ preventScroll: true }); },
   undo() { trip.path.pop(); render(); }, restart() { trip = { k: trip.k, path: trip.path.slice(0, 1) }; render(); },
   week(b) { wk = Math.min(0, wk + +b.dataset.d); render(true); }, print() { print(); },
-  tick(b) { const k = dkey(satOf(wk)), w = S.weeks[k] = S.weeks[k] || {}; if (w[b.dataset.k]) delete w[b.dataset.k]; else w[b.dataset.k] = 1; b.setAttribute('aria-pressed', !!w[b.dataset.k]); save(); $('#weak').textContent = weak(w); },
+  tick(b) { const k = dkey(satOf(wk)), w = S.weeks[k] = S.weeks[k] || {}; if (w[b.dataset.k]) delete w[b.dataset.k]; else w[b.dataset.k] = 1; b.setAttribute('aria-pressed', !!w[b.dataset.k]); save(); $('#weak').textContent = weak(w); $('#heat').innerHTML = heat(); },
   measure(b) { measuring = b.dataset.mode || null; render(); },
   async copy() { const c = $('#code'); try { await navigator.clipboard.writeText(c.value); toast('نُسخ الرمز'); } catch { c.select(); toast(document.execCommand('copy') ? 'نُسخ الرمز' : 'حُدّد الرمز، انسخه يدويًا'); } },
   async share() { try { await navigator.share({ title: 'تقدّمي في منصة تزكية', text: $('#code').value }); } catch { /* أُلغيت المشاركة */ } },
@@ -242,6 +298,13 @@ document.addEventListener('submit', e => {
   }
 });
 ACT.again = () => { qz = null; render(); };
+const step = () => { render(true); $('#qh')?.focus({ preventScroll: true }); };
+ACT.nownext = () => { nw.i++; step(); }; ACT.nowback = () => { nw.i = 0; step(); };
+ACT.flip = () => { cd.open = true; step(); };
+const grade = ok => { const o = S.cards[cd.c.k], b = ok ? Math.min(5, (o ? o.b : -1) + 1) : 0, d = daysAgo(-GAP[b]); S.cards[cd.c.k] = { b, d: dkey(d) }; save(); cd = null; step(); };
+ACT.know = () => grade(true); ACT.again2 = () => grade(false);
+ACT.word = b => { term = b.textContent; $('#qs').value = term; $('#hits').innerHTML = find(term); };
+document.addEventListener('input', e => { if (e.target.id === 'qs') { term = e.target.value; $('#hits').innerHTML = find(term); } });
 ACT.ans = b => { qz.ans[qz.i] = +b.dataset.k; render(true); $('#fb').focus({ preventScroll: true }); $('.fb').scrollIntoView({ block: 'nearest' }); };
 ACT.nextq = () => {
   qz.i++; if (qz.i >= C[qz.id - 1].quiz.length) { const s = qz.ans.filter(k => k === 0).length; if (s > (S.quiz[qz.id]?.s ?? -1)) S.quiz[qz.id] = { s }; save(); }
