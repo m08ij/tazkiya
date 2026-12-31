@@ -1,17 +1,17 @@
 (() => {
 'use strict';
+const APP = window.APP = {};
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const main = $('#main'), C = window.COURSE, KEY = 'tazkiya', PASS = 3;
 
 /* ---------- الحفظ ---------- */
 const blank = () => ({ id: Math.random().toString(36).slice(2, 10), name: '', done: {}, quiz: {}, task: {}, weeks: {}, trips: {}, cards: {}, people: [] });
+const blankFill = raw => { const b = blank(), o = { ...b, ...raw }; for (const k of ['done', 'quiz', 'task', 'weeks', 'trips', 'cards']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}; if (!Array.isArray(o.people)) o.people = []; return o; };
 let S = blank(), canSave = true;
-try {
-  const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (raw && typeof raw === 'object') { const b = blank(); S = { ...b, ...raw }; for (const k of ['done', 'quiz', 'task', 'weeks', 'trips', 'cards']) if (!S[k] || typeof S[k] !== 'object') S[k] = {}; if (!Array.isArray(S.people)) S.people = []; }
-} catch { /* بيانات تالفة أو تخزين محجوب: نبدأ من جديد */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { if (canSave) toast('المتصفح يمنع الحفظ، فلن يبقى تقدّمك بعد إغلاق الصفحة'); canSave = false; } };
+try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && typeof raw === 'object') S = blankFill(raw); } catch { /* بيانات تالفة أو تخزين محجوب: نبدأ من جديد */ }
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { if (canSave) toast('المتصفح يمنع الحفظ، فلن يبقى تقدّمك بعد إغلاق الصفحة'); canSave = false; } };
+const save = () => { S.at = Date.now(); store(); APP.onSave?.(); };
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
 
 /* ---------- التقدّم ---------- */
@@ -51,10 +51,10 @@ const block = b => {
 };
 
 /* ---------- الصفحات ---------- */
-const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['coach', 'المدرّب'], ['cert', 'الشهادة'], ['search', 'بحث']];
+const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دوراتي'], ['cert', 'الشهادة'], ['search', 'بحث']];
 let route = 'home', first = true;
-const page = (title, lead, body) => `<section class="lead"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
-const P = {};
+const page = (title, lead, body) => `<section class="lead"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
+const TICON = { class: 'coach', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
 
 const star = (u, cls = '') => `<span class="star ${cls}">${ICON[u.id]}</span>`;
 const cnt = u => parts(u).filter(x => x.on).length;
@@ -67,7 +67,7 @@ P.home = () => {
   <section class="sec"><div class="wrap"><div class="band"><div class="stack"><h2>ماذا ستفعل لو لم يرك أحد؟</h2><p>أربعة مواقف من الحياة. كل اختيار سبب، والمشهد التالي هو النتيجة. راقب ضوء القلب كيف يخفت أو يعود.</p><div class="row"><a class="btn lit big" href="#journey">ادخل الرحلة</a></div></div><div class="dim">${lamp(1)}${lamp(.5)}${lamp(.08)}</div></div></div></section>
   <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>
   <section class="sec"><div class="wrap split"><div class="stack"><h2>كيف يسير البرنامج؟</h2><ol class="how"><li><div><b>قِس نفسك أولًا</b>عشر عبارات تعرف بها أين تقف الآن. <a href="#measure">ابدأ القياس</a></div></li><li><div><b>ادرس وحدة</b>دروس قصيرة، ثم أربعة أسئلة، ثم واجب من حياتك.</div></li><li><div><b>حاسب نفسك كل ليلة</b>عشر علامات في <a href="#journal">دفتر أسبوعي</a> لا يراه غيرك.</div></li><li><div><b>قِس مرة ثانية</b>قارن النتيجتين واستلم شهادة الإتمام.</div></li></ol></div>
-  <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة وفي التقرير الذي ترسله إلى مدرّبك. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>`, () => {
+  <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة ولمدرّبك إن انضممت إلى دورة. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>`, () => {
     const h = $('.hero'), l = $('.climb .lamp'); if (!l) return; const p = h.getBoundingClientRect(), b = l.getBoundingClientRect();
     h.style.setProperty('--mx', b.left + b.width / 2 - p.left + 'px'); h.style.setProperty('--my', b.top + b.height / 2 - p.top + 'px');
   }];
@@ -102,7 +102,7 @@ P.q = id => {
 };
 P.t = id => {
   const u = C[id - 1]; if (!u) return; const nx = C[id];
-  return ['واجب ' + u.name, shell(u, 't/' + id, 'الواجب التطبيقي', 'خطوة صغيرة تنقل ما تعلمته إلى حياتك.', `<p class="ask">${u.task}</p><form class="stack" data-form="task" data-id="${id}"><label class="f">إجابتك<textarea name="a" maxlength="3000">${esc(S.task[id])}</textarea></label><p class="mut">تبقى إجابتك في هذا المتصفح، ولا تصل إلى مدرّبك إلا إذا اخترت إرفاقها.</p><div class="row"><button class="btn big">احفظ الواجب</button><a class="btn line" href="#${nx ? 'l/' + nx.id + '-1' : 'measure'}">${nx ? 'الوحدة التالية: ' + nx.name : 'القياس البعدي'}</a></div></form>`)];
+  return ['واجب ' + u.name, shell(u, 't/' + id, 'الواجب التطبيقي', 'خطوة صغيرة تنقل ما تعلمته إلى حياتك.', `<p class="ask">${u.task}</p><form class="stack" data-form="task" data-id="${id}"><label class="f">إجابتك<textarea name="a" maxlength="3000">${esc(S.task[id])}</textarea></label><p class="mut">احفظها لنفسك. لا يراها مدرّبك إلا إذا سلّمتها إليه.</p><div class="row"><button class="btn big">احفظ الواجب</button><a class="btn line" href="#${nx ? 'l/' + nx.id + '-1' : 'measure'}">${nx ? 'الوحدة التالية: ' + nx.name : 'القياس البعدي'}</a></div></form>${APP.taskExtra?.(id) || ''}`)];
 };
 
 /* الرحلة */
@@ -210,7 +210,7 @@ const dec = s => {
 let withTask = false;
 const LN = C.reduce((n, u) => n + u.lessons.length, 0);
 const report = () => enc({ i: S.id, n: S.name, l: Object.keys(S.done).length, q: C.map(u => S.quiz[u.id]?.s ?? null), a: S.pre || null, b: S.post || null, t: withTask ? C.map(u => S.task[u.id] || '') : [], d: Date.now() });
-P.coach = () => ['المدرّب', page('المدرّب', 'المنصة تعمل بلا خادم، فينتقل التقدّم بين المتدرّب والمدرّب برمز ينسخه الأول ويلصقه الثاني.', `<div class="split"><section class="panel stack"><h2>أنا متدرّب</h2><p>أرسل هذا الرمز إلى مدرّبك. فيه اسمك ودروسك ونتائج الاختبارات والقياس، وليس فيه دفتر المحاسبة.</p><label class="opt"><input type="checkbox" id="wt"${withTask ? ' checked' : ''}>أرفق إجابات الواجبات</label><label class="f">رمز التقدّم<textarea class="code" id="code" readonly>${report()}</textarea></label><div class="row"><button class="btn" data-act="copy">انسخ الرمز</button>${navigator.share ? '<button class="btn line" data-act="share">شارك</button>' : ''}</div></section>
+P.coach = () => ['بلا حساب', page('المتابعة بلا حساب', 'ينسخ المتدرّب رمز تقدّمه، ويلصقه المدرّب عنده. إن أردت متابعة مباشرة فاستخدم الدورات.', `<div class="split"><section class="panel stack"><h2>أنا متدرّب</h2><p>أرسل هذا الرمز إلى مدرّبك. فيه اسمك ودروسك ونتائج الاختبارات والقياس، وليس فيه دفتر المحاسبة.</p><label class="opt"><input type="checkbox" id="wt"${withTask ? ' checked' : ''}>أرفق إجابات الواجبات</label><label class="f">رمز التقدّم<textarea class="code" id="code" readonly>${report()}</textarea></label><div class="row"><button class="btn" data-act="copy">انسخ الرمز</button>${navigator.share ? '<button class="btn line" data-act="share">شارك</button>' : ''}</div></section>
   <form class="panel stack" data-form="import"><h2>أنا مدرّب</h2><p>الصق رمز المتدرّب لتضيفه إلى قائمتك. الرمز الأحدث يحلّ محلّ القديم.</p><label class="f">رمز المتدرّب<textarea class="code" name="c" required></textarea></label><button class="btn">أضف المتدرّب</button></form></div>
   <section class="stack" style="margin-top:44px"><h2>المتدرّبون</h2>${S.people.length ? `<div class="tbl st people"><table><thead><tr><th>الاسم</th><th>الدروس</th><th>الاختبارات المجتازة</th><th>القياس</th><th>آخر رمز</th><th>إجراء</th></tr></thead><tbody>${S.people.map((x, i) => `<tr><th scope="row">${esc(x.n)}</th><td data-l="الدروس">${x.l} من ${LN}</td><td data-l="الاختبارات المجتازة">${x.q.filter(v => v >= PASS).length} من 8</td><td data-l="القياس">${x.a ? sum(x.a) + (x.b ? ' ثم ' + sum(x.b) : '') + ' من 50' : 'لم يقِس بعد'}</td><td data-l="آخر رمز">${new Date(x.d).toLocaleDateString('ar-u-nu-latn-ca-gregory')}</td><td data-l="إجراء">${x.t.some(Boolean) ? `<button class="btn text" data-act="tasks" data-i="${i}">الواجبات</button>` : ''}<button class="btn danger" data-act="drop" data-i="${i}">أزل</button></td></tr>`).join('')}</tbody></table></div><div id="tasks" class="stack" tabindex="-1"></div>` : '<p class="mut">لا يوجد متدرّبون بعد. الصق أول رمز في خانة المدرّب ليظهر هنا.</p>'}</section>
   <section class="stack" style="margin-top:44px"><h2>بياناتي</h2><p class="mut">نزّل نسخة احتياطية قبل تغيير الجهاز أو مسح المتصفح.</p><div class="row"><button class="btn line" data-act="backup">نزّل نسخة احتياطية</button><button class="btn line" data-act="pick">استرجع نسخة</button><input type="file" id="file" accept="application/json,.json" hidden><button class="btn danger" data-act="wipe">امسح كل بياناتي</button></div></section>`)];
@@ -221,7 +221,7 @@ P.cert = () => {
   if (left.length) return ['الشهادة', page('الشهادة', 'أضئ المشكاوات الثماني لتصدر شهادتك. تُضاء كل واحدة بإتمام دروس الوحدة واجتياز اختبارها.', `<div class="shelf">${C.map(u => { const f = full(u), ps = parts(u).slice(0, -1); return `<a href="#${goUnit(u)}">${lamp(f ? 1 : .55 * ps.filter(x => x.on).length / ps.length)}<b>${u.name}</b><span>${f ? 'مضاءة' : `${ps.filter(x => x.on).length} من ${ps.length}`}</span></a>`; }).join('')}</div>`)];
   if (!S.name) return ['الشهادة', page('أتممت البرنامج', 'اكتب اسمك كما تريده أن يظهر في الشهادة.', `<form class="panel stack" data-form="name" style="max-width:520px"><label class="f">الاسم<input type="text" name="name" maxlength="60" required></label><button class="btn">أصدر الشهادة</button></form>`)];
   if (!S.finished) { S.finished = dkey(new Date()); save(); }
-  return ['الشهادة', page('أتممت البرنامج', 'يسقط الإنسان حين يترك الرجوع، ويرتقي حين يجعل الرجوع عادة.', `<div class="stack"><canvas id="cv" width="1600" height="1130" role="img" aria-label="شهادة إتمام باسم ${esc(S.name)}"></canvas><div class="row"><button class="btn" data-act="png">نزّل الشهادة</button><a class="btn line" href="#home">غيّر الاسم</a></div></div>`), drawCert];
+  return ['الشهادة', page('أتممت البرنامج', 'يسقط الإنسان حين يترك الرجوع، ويرتقي حين يجعل الرجوع عادة.', `<div class="stack"><canvas id="cv" width="1600" height="1130" role="img" aria-label="شهادة إتمام باسم ${esc(S.name)}"></canvas><div class="row"><button class="btn" data-act="png">نزّل الشهادة</button><a class="btn line" href="#${APP.signedIn?.() ? 'account' : 'home'}">غيّر الاسم</a></div><p class="mut">${S.cert ? `شهادة معتمدة. يتحقق منها أي شخص من <a href="#verify/${esc(S.cert.code)}">صفحة التحقق</a>.` : 'هذه شهادة إتمام ذاتية. تصبح معتمدة برقم تحقق إذا كنت في دورة واعتمدها مدرّبك.'}</p></div>`), drawCert];
 };
 async function drawCert() {
   const cv = $('#cv'); if (!cv) return; const g = cv.getContext('2d');
@@ -235,14 +235,15 @@ async function drawCert() {
   try { await im.decode(); g.drawImage(im, 720, 70, 160, 267); } catch { /* الشهادة صالحة بلا رسم */ }
   const T = (t, y, f, c, mw = 1240) => { g.font = f; g.fillStyle = c; g.fillText(t, 800, y, mw); };
   T('شهادة إتمام', 445, '700 90px "Alexandria",Tahoma', '#F6C453'); T('تشهد منصة تزكية أن', 545, '400 36px "IBM Plex Sans Arabic",Tahoma', '#DCE9EC');
-  T(S.name, 660, '700 78px "Alexandria",Tahoma', '#FFF4D4'); T('أتمّ البرنامج التدريبي «النفس والروح والعقل»', 755, '500 42px "Alexandria",Tahoma', '#DCE9EC');
+  T(S.cert?.name || S.name, 660, '700 78px "Alexandria",Tahoma', '#FFF4D4'); T('أتمّ البرنامج التدريبي «النفس والروح والعقل»', 755, '500 42px "Alexandria",Tahoma', '#DCE9EC');
+  if (S.cert) { T(`«${S.cert.cohort}»، بإشراف ${S.cert.trainer}`, 893, '500 34px "Alexandria",Tahoma', '#F6C453'); T(`رقم التحقق: ${S.cert.code}`, 1000, '500 30px "Alexandria",Tahoma', '#FFF4D4'); }
   T(`ثماني وحدات، ${LN} درسًا، وثمانية اختبارات`, 825, '400 34px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA'); T(S.finished.split('-').reverse().map(Number).join(' / '), 950, '400 32px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA');
 }
 
 P.sources = () => ['المراجع', page('المراجع ومنهج التوثيق', 'الأمانة في النقل جزء من التزكية.', `<div class="split"><section class="stack"><h2>كتب العلماء</h2><ul class="src">${SOURCES.map(s => `<li><b>${s[1]}</b><br>${s[0]}<br><span class="mut">مواضع النقل: ${s[2]}</span></li>`).join('')}</ul><p class="mut">أرقام الصفحات بحسب ترقيم المكتبة الشاملة.</p></section><div class="stack"><section class="stack"><h2>كيف وثّقنا؟</h2><p>المحتوى مبني على ملف «النفس والروح والعقل: بين تزكية النفس واتباع الهوى».</p><p>نصوص الآيات من نص مشروع تنزيل عبر واجهة alquran.cloud، وقد يُقتطع من الآية موضع الشاهد. اضغط اسم السورة تحت أي آية لتفتحها كاملة.</p><p>أحاديث البخاري ومسلم صحيحة، وما سواهما مذكور برقمه، ودرجات السنن بحسب الألباني غالبًا.</p><p>الجداول والأمثلة اليومية والمقياس والأسئلة صياغة توضيحية، وليست من كلام العلماء.</p><p>في المسائل الشرعية الخاصة يُسأل أهل العلم، وفي الأعراض النفسية يُراجع المختص.</p></section><section class="stack"><h2>أقوال مشهورة تركناها</h2><ul class="src"><li>«أعدى عدوك نفسك التي بين جنبيك»: ذكر العراقي أن في إسناده أحد الوضّاعين.</li><li>«رجعنا من الجهاد الأصغر إلى الجهاد الأكبر»: قال البيهقي إن في إسناده ضعفًا.</li><li>«الكيّس من دان نفسه»: حسّنه الترمذي وضعّفه الألباني وغيره، فلم يُبنَ عليه حكم.</li></ul></section><section class="stack"><h2>دراسات وإرشادات</h2><ul class="src"><li>لالي وزملاؤها (2010)، كيف تتكوّن العادات، كلية لندن الجامعية.</li><li>تحليل تلوي (2024)، إعادة تفسير الموقف والصلابة النفسية.</li><li>تجربة عشوائية (2023)، التنشيط السلوكي المكيّف للمسلمين.</li><li>منظمة الصحة العالمية (2022/2023)، إرشادات برامج دعم الوالدين.</li></ul></section></div></div>`)];
 
 /* ---------- التوجيه ---------- */
-const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools' };
+const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', coach: 'class', privacy: 'account' };
 function render(keep) {
   const [r, id] = (location.hash.slice(1) || 'home').split('/');
   if (r === 'main') return;
@@ -252,8 +253,8 @@ function render(keep) {
   document.title = `${out[0]} | منصة تزكية`; main.innerHTML = out[1]; out[2]?.(); first = false;
   if (!keep && !matchMedia('(prefers-reduced-motion:reduce)').matches) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   $('#nav').innerHTML = NAV.map(([h, t]) => `<a href="#${h}"${(TAB[r] || r) === h ? ' aria-current="page"' : ''}>${t}</a>`).join('');
-  $('#tabs').innerHTML = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['search', 'بحث']].map(([h, t]) => `<a href="#${h}"${(TAB[r] || r) === h ? ' aria-current="page"' : ''}>${ICON[h]}${t}</a>`).join('');
-  $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
+  $('#tabs').innerHTML = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['class', 'دوراتي']].map(([h, t]) => `<a href="#${h}"${(TAB[r] || r) === h ? ' aria-current="page"' : ''}>${ICON[TICON[h] || h]}${t}</a>`).join('');
+  APP.afterRender?.(); $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
   if (!keep) { scrollTo({ top: 0, behavior: 'instant' }); main.focus({ preventScroll: true }); }
 }
 const go = h => location.hash.slice(1) === h ? render() : location.hash = h;
@@ -272,7 +273,7 @@ const ACT = {
   tasks(b) { const x = S.people[b.dataset.i]; $('#tasks').innerHTML = `<h3>واجبات ${esc(x.n)}</h3>` + x.t.map((t, i) => t ? `<div class="panel"><b>${C[i].name}</b><p style="white-space:pre-wrap">${esc(t)}</p></div>` : '').join(''); $('#tasks').focus(); },
   backup() { const u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); dl(u, `tazkiya-${dkey(new Date())}.json`); setTimeout(() => URL.revokeObjectURL(u), 5000); },
   pick() { $('#file').click(); },
-  wipe() { if (confirm('سيُمسح تقدّمك ودفترك وقائمة المتدرّبين نهائيًا من هذا المتصفح. هل تتابع؟')) { try { localStorage.removeItem(KEY); } catch { /* لا شيء محفوظ */ } S = blank(); applyTheme(); toast('مُسحت بياناتك'); go('home'); } },
+  async wipe() { const on = APP.signedIn?.(); if (!confirm(`سيُمسح تقدّمك ودفترك وقائمة المتدرّبين نهائيًا من هذا المتصفح${on ? ' ومن حسابك' : ''}. هل تتابع؟`)) return; S = blank(); store(); applyTheme(); await APP.wipeRemote?.(); toast('مُسحت بياناتك'); go('home'); },
   png() { dl($('#cv').toDataURL('image/png'), 'tazkiya-certificate.png'); }
 };
 document.addEventListener('click', e => {
@@ -285,11 +286,12 @@ document.addEventListener('change', e => {
   if (e.target.id === 'file' && e.target.files[0]) e.target.files[0].text().then(t => {
     const o = JSON.parse(t); if (!o || typeof o.done !== 'object' || typeof o.quiz !== 'object' || !o.done || !o.quiz || typeof o.id !== 'string') throw 0;
     if (!confirm('ستحلّ النسخة محلّ بياناتك الحالية. هل تتابع؟')) return;
-    localStorage.setItem(KEY, JSON.stringify(o)); location.reload();
+    S = { ...blankFill(o), uid: S.uid, at: Date.now() }; store(); location.reload();
   }).catch(() => toast('هذا الملف ليس نسخة احتياطية صالحة'));
 });
 document.addEventListener('submit', e => {
   const f = e.target, d = new FormData(f), id = f.dataset.id; e.preventDefault();
+  if (FORM[f.dataset.form]) return FORM[f.dataset.form](d, f, e);
   switch (f.dataset.form) {
     case 'name': S.name = String(d.get('name')).trim(); save(); render(true); toast(S.name ? 'حُفظ الاسم' : 'حُذف الاسم'); break;
     case 'task': S.task[id] = String(d.get('a')); save(); render(true); toast('حُفظ الواجب'); break;
@@ -320,5 +322,7 @@ $('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; save(); app
 $('#menu').onclick = e => { const o = $('#nav').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
 $('.skip').onclick = e => { e.preventDefault(); main.focus(); };
 $('#mark').innerHTML = lamp(1);
-applyTheme(); addEventListener('hashchange', () => render()); render();
+applyTheme(); APP.start = () => { addEventListener('hashchange', () => render()); render(); };
+Object.assign(APP, { $, $$, esc, P, ACT, FORM, page, toast, save, store, render, go, C, KEY, PASS, LN, lid, full, passed, sum, dkey, dl, lamp, blank, blankFill, nextPart });
+Object.defineProperty(APP, 'S', { get: () => S, set: v => { S = v; } });
 })();
