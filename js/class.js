@@ -6,6 +6,7 @@ const { $, $$, esc, P, ACT, page, toast, save, store, render, go, C, PASS, LN, l
 const URL_ = 'https://pmlrkawjoyyxtibcxprx.supabase.co', PUB = 'sb_publishable_Le7DvBD-t7yeDpn5ahaFEA_vJKrDxCa';
 const db = window.supabase?.createClient(URL_, PUB, { auth: { storageKey: 'tazkiya-auth', detectSessionInUrl: false } });
 let user = null, ready = false, rev = null, seen = '', state = 'idle', lastSync = 0, leaving = false, shownCode = null;
+let team = null, waiting = 0;
 let mine = { cohorts: [], subs: [], certs: [] };
 const SITE = location.origin + location.pathname;
 
@@ -13,6 +14,7 @@ const MSG = {
   invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.', exists: 'هذا البريد مسجّل. ادخل بكلمة مرورك، أو استرجعها برمز الاسترجاع.', email: 'اكتب بريدًا صحيحًا، مثل name@example.com.', name: 'اكتب اسمك.',
   password: 'اختر كلمة مرور من 8 أحرف على الأقل، لا يسهل تخمينها.', weak_password: 'اختر كلمة مرور من 8 أحرف على الأقل، لا يسهل تخمينها.', same_password: 'اختر كلمة مرور غير الحالية.', code: 'البريد أو رمز الاسترجاع غير صحيح.',
   slow: 'محاولات كثيرة. انتظر ساعة ثم حاول مجددًا.', over_request_rate_limit: 'محاولات كثيرة. انتظر دقائق ثم حاول مجددًا.', bad_code: 'لا توجد دورة بهذا الرمز. تأكد منه مع مدرّبك.', own_cohort: 'هذه دورتك أنت، ولا يمكنك الانضمام إليها متدرّبًا.',
+  trainer_exists: 'يوجد مدرّب معيَّن. ألغِ تعيينه أولًا.', has_cohorts: 'عند المدرّب دورات. يحذفها أولًا قبل إلغاء تعيينه.', pending: 'حسابك بانتظار الموافقة.', staff_account: 'حسابك لإدارة المنصة، والانضمام للمتدرّبين فقط.', staff_self: 'لا يُحذف حساب المدرّب أو المطوّر من هنا.', not_allowed: 'لا تسمح صلاحيتك بهذا الإجراء.', not_staff: 'هذه الصفحة للمسؤولين فقط.',
   closed: 'أغلق المدرّب التسجيل في هذه الدورة.', full: 'اكتمل عدد هذه الدورة.', too_many_cohorts: 'وصلت إلى الحد الأعلى، وهو 30 دورة. احذف دورة قديمة أولًا.', not_finished: 'لم يكمل المتدرّب الوحدات الثماني بعد.', not_member: 'لم تعد عضوًا في هذه الدورة.', auth: 'انتهت جلستك. ادخل من جديد.'
 };
 const say = e => MSG[e?.code] || MSG[e?.message] || MSG[e?.error] || (!navigator.onLine || /fetch|network/i.test(e?.message || '') ? 'لا يوجد اتصال بالإنترنت. حاول بعد قليل.' : 'تعذّر إتمام الطلب. حاول مرة أخرى.');
@@ -45,7 +47,7 @@ const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Ar
 const summary = () => { const S = APP.S; return { user_id: user.id, lessons: C.reduce((n, u) => n + u.lessons.filter((_, i) => S.done[lid(u, i)]).length, 0), units: C.filter(full).length, tasks: C.filter(u => (S.task[u.id] || '').trim()).length, quiz: Object.fromEntries(C.filter(u => S.quiz[u.id]).map(u => [u.id, S.quiz[u.id].s])), pre: S.pre ? sum(S.pre) : null, post: S.post ? sum(S.post) : null }; };
 let busy = null, again = false, timer = 0;
 const badge = () => { const a = $('#acct'); if (!a) return; a.textContent = user ? (APP.S.name || 'حسابي').split(' ')[0] : 'دخول'; a.dataset.s = user ? state : ''; const l = $('#syncline'); if (l) l.textContent = syncText(); };
-const syncText = () => state === 'sync' ? 'جارٍ الحفظ في حسابك…' : state === 'off' ? 'تعذّر الحفظ في حسابك الآن. تقدّمك محفوظ في هذا الجهاز، وسنعيد المحاولة.' : 'تقدّمك محفوظ في حسابك.';
+const syncText = () => user?.approved === false ? 'تقدّمك محفوظ في هذا الجهاز، وسيُحفظ في حسابك بعد الموافقة عليه.' : state === 'sync' ? 'جارٍ الحفظ في حسابك…' : state === 'off' ? 'تعذّر الحفظ في حسابك الآن. تقدّمك محفوظ في هذا الجهاز، وسنعيد المحاولة.' : 'تقدّمك محفوظ في حسابك.';
 async function run(replace) {
   const uid = user.id;
   for (let i = 0; i < 4; i++) {
@@ -68,7 +70,7 @@ async function run(replace) {
   }
 }
 function sync(replace) {
-  if (!user) return Promise.resolve();
+  if (!user || user.approved === false) return Promise.resolve();
   if (busy) { again = true; return busy; }
   state = 'sync'; badge();
   return busy = run(replace).then(() => { state = 'ok'; lastSync = Date.now(); }, e => { state = 'off'; console.warn('sync', e?.message || e); clearTimeout(timer); timer = setTimeout(sync, 30000); }).finally(() => { busy = null; badge(); if (again) { again = false; sync(); } });
@@ -77,8 +79,20 @@ APP.onSave = () => { if (user) { clearTimeout(timer); timer = setTimeout(sync, 1
 addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => { if (!user) return; if (document.hidden) { clearTimeout(timer); sync(); } else if (Date.now() - lastSync > 60000) { rev = null; sync(); loadMine(); } });
 
+const isStaff = () => user?.role === 'trainer' || user?.role === 'developer';
+const learning = () => user && !isStaff() ? mine.cohorts : [];
+async function loadMe() {
+  const id = user.id, p = await ask(db.from('profiles').select('name,role,approved').eq('id', id).single()); if (user?.id !== id) return;
+  const was = user.approved; user.pname = p.name; user.role = p.role; user.approved = p.approved;
+  if (was === false && p.approved) { toast('تمت الموافقة على حسابك'); rev = null; sync(); }
+}
+async function loadTeam() { if (!isStaff()) return; team = await ask(db.rpc('staff_users')); waiting = team.filter(x => !x.approved).length; APP.drawNav(); }
+APP.navs = () => {
+  if (user?.role === 'trainer') return { badge: { staff: waiting }, nav: [['class', 'لوحة المدرّب'], ['staff', 'الحسابات والطلبات'], ['home', 'الرئيسية'], ['path', 'المنهج'], ['journey', 'المواقف'], ['tools', 'الأدوات'], ['search', 'بحث']], tabs: [['class', 'اللوحة'], ['staff', 'الحسابات'], ['path', 'المنهج'], ['journey', 'المواقف'], ['home', 'الرئيسية']] };
+  if (user?.role === 'developer') return { badge: { staff: waiting }, nav: [['staff', 'إدارة الحسابات'], ['home', 'الرئيسية'], ['path', 'المنهج'], ['journey', 'المواقف'], ['tools', 'الأدوات'], ['cert', 'الشهادة'], ['search', 'بحث']], tabs: [['staff', 'الإدارة'], ['home', 'الرئيسية'], ['path', 'المنهج'], ['journey', 'المواقف'], ['tools', 'الأدوات']] };
+};
 async function loadMine() {
-  if (!user) return; const id = user.id;
+  if (!user) return; const id = user.id; await loadMe(); if (user?.id !== id) return; loadTeam().catch(() => {});
   const [cohorts, subs, certs] = await Promise.all([
     ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,created_at,trainer:profiles!cohorts_owner_fkey(name),members(count)').order('created_at', { ascending: false })),
     ask(db.from('submissions').select('cohort_id,unit,answer,status,feedback').eq('user_id', id)), ask(db.from('certs').select('code,name,cohort_name,trainer_name,issued_at').eq('user_id', id).order('issued_at', { ascending: false }))]);
@@ -96,14 +110,14 @@ async function enter(u) {
     else if (old) APP.S = merge(S, APP.blankFill(old));
     APP.S.uid = u.id; store();
   }
-  try { const p = await ask(db.from('profiles').select('name').eq('id', u.id).single()); user.pname = p.name; if (!APP.S.name) { APP.S.name = p.name; store(); } } catch { /* نكمل دون اتصال */ }
+  try { await loadMe(); if (!APP.S.name) { APP.S.name = user.pname; store(); } APP.drawNav(); } catch { /* نكمل دون اتصال */ }
   await Promise.all([sync(), loadMine().catch(() => {})]);
 }
 async function leave(forget) {
   leaving = true; clearTimeout(timer); const id = user.id, theme = APP.S.theme;
   if (forget) localStorage.removeItem(slot(id)); else { await sync(); while (busy) await busy; try { localStorage.setItem(slot(id), JSON.stringify(APP.S)); } catch { /* محفوظ في الحساب */ } }
   await db.auth.signOut({ scope: 'local' }).catch(() => {});
-  user = null; mine = { cohorts: [], subs: [], certs: [] }; state = 'idle'; APP.S = { ...APP.blank(), theme }; store(); leaving = false; badge();
+  user = null; team = null; waiting = 0; board = null; staffCode = null; mine = { cohorts: [], subs: [], certs: [] }; state = 'idle'; APP.S = { ...APP.blank(), theme }; store(); leaving = false; badge();
 }
 
 /* ---------- عرض يُحمَّل من الخادم ---------- */
@@ -122,24 +136,24 @@ const err = '<p class="err" role="alert" hidden></p>';
 const codeBox = () => `<div class="codecard stack"><h2>احفظ رمز الاسترجاع الآن</h2><p>هذا هو الطريق الوحيد لاستعادة حسابك إذا نسيت كلمة المرور. لن يظهر مرة أخرى.</p><output class="bigcode" dir="ltr">${shownCode}</output><div class="row"><button class="btn lit" data-act="copyrec">انسخ الرمز</button><button class="btn line" data-act="saverec">نزّله في ملف</button><button class="btn line" data-act="recdone">حفظته، أكمل</button></div></div>`;
 P.account = mode => {
   if (!db) return offline(); if (!ready) return loading('حسابي');
-  if (shownCode) return ['رمز الاسترجاع', page('حسابك جاهز', 'بقيت خطوة واحدة.', codeBox())];
-  const inv = sessionStorage.getItem('tz-join'), lead = inv ? 'ادخل أو أنشئ حسابًا لتنضم إلى الدورة.' : 'يحفظ الحساب تقدّمك على كل أجهزتك، ويصلك بمدرّبك. مجاني.';
+  if (shownCode) return ['رمز الاسترجاع', page('احفظ رمزك', 'خطوة واحدة قبل المتابعة.', codeBox())];
+  const inv = sessionStorage.getItem('tz-join'), lead = inv ? 'سجّل لتنضم إلى الدورة.' : 'يحفظ الحساب تقدّمك على كل أجهزتك، ويصلك بمدرّبك. مجاني.';
   if (!user) {
     const tabs = `<div class="segtabs" role="navigation" aria-label="الحساب"><a href="#account"${!mode ? ' aria-current="page"' : ''}>دخول</a><a href="#account/new"${mode === 'new' ? ' aria-current="page"' : ''}>حساب جديد</a></div>`;
     const em = F('البريد الإلكتروني', 'email', 'email', 'dir="ltr" autocomplete="email" required maxlength="200"');
-    if (mode === 'new') return ['حساب جديد', page('أنشئ حسابك', lead, `<div class="auth">${tabs}<form class="panel stack" data-form="signup">${F('الاسم كما يظهر لمدرّبك وفي الشهادة', 'name', 'text', `maxlength="60" autocomplete="name" required value="${esc(APP.S.name)}"`)}${em}${F('كلمة المرور، 8 أحرف على الأقل', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn big">أنشئ الحساب</button><p class="mut">الحساب نفسه للمتدرّب والمدرّب. سيُضاف إليه تقدّمك الموجود في هذا المتصفح. <a href="#privacy">ماذا نحفظ ومن يراه؟</a></p></form></div>`)];
+    if (mode === 'new') return ['حساب جديد', page('اطلب حسابًا', inv ? 'سجّل من هنا، وتُضاف إلى الدورة عند الموافقة على طلبك.' : 'يراجع مدرّب المنصة طلبك، ثم يُفعَّل حسابك.', `<div class="auth">${tabs}<form class="panel stack" data-form="signup">${F('الاسم كما يظهر لمدرّبك وفي الشهادة', 'name', 'text', `maxlength="60" autocomplete="name" required value="${esc(APP.S.name)}"`)}${em}${F('كلمة المرور، 8 أحرف على الأقل', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn big">أرسل الطلب</button><p class="mut">يرى مدرّب المنصة اسمك وبريدك وملخص تقدّمك، ولا يرى دفتر المحاسبة. <a href="#privacy">ماذا نحفظ ومن يراه؟</a></p></form></div>`)];
     if (mode === 'reset') return ['استرجاع الحساب', page('استرجع حسابك', 'استخدم رمز الاسترجاع الذي حفظته عند إنشاء الحساب.', `<div class="auth"><form class="panel stack" data-form="reset">${em}${F('رمز الاسترجاع', 'code', 'text', 'dir="ltr" autocomplete="off" required maxlength="40"')}${F('كلمة المرور الجديدة', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn big">غيّر كلمة المرور</button><p><a href="#account">عد إلى الدخول</a></p></form></div>`)];
     return ['دخول', page('ادخل إلى حسابك', lead, `<div class="auth">${tabs}<form class="panel stack" data-form="login">${em}${F('كلمة المرور', 'password', 'password', 'dir="ltr" autocomplete="current-password" required maxlength="72"')}${err}<button class="btn big">ادخل</button><p><a href="#account/reset">نسيت كلمة المرور؟</a></p></form></div>`)];
   }
-  return ['حسابي', page(esc(APP.S.name || 'حسابي'), `<bdi>${esc(user.email)}</bdi>`, `<div class="split"><div class="stack"><section class="panel stack"><h2>الحفظ</h2><p id="syncline" role="status">${syncText()}</p><label class="opt"><input type="checkbox" id="jsync"${APP.S.jsync ? ' checked' : ''}><span>احفظ دفتر المحاسبة في حسابي أيضًا<br><small class="mut">مغلق: يبقى الدفتر في هذا الجهاز وحده. في الحالتين لا يراه مدرّبك.</small></span></label><button class="btn" data-act="out">سجّل الخروج</button></section>
+  return ['حسابي', page(esc(APP.S.name || 'حسابي'), `<bdi>${esc(user.email)}</bdi>`, `<div class="split"><div class="stack"><section class="panel stack"><h2>الحفظ</h2>${isStaff() ? `<p><span class="pill ok">${ROLE[user.role]}</span></p>` : ''}<p id="syncline" role="status">${syncText()}</p><label class="opt"><input type="checkbox" id="jsync"${APP.S.jsync ? ' checked' : ''}><span>احفظ دفتر المحاسبة في حسابي أيضًا<br><small class="mut">مغلق: يبقى الدفتر في هذا الجهاز وحده. في الحالتين لا يراه مدرّبك.</small></span></label><button class="btn" data-act="out">سجّل الخروج</button></section>
   <form class="panel stack" data-form="name"><h2>الاسم</h2>${F('يظهر لمدرّبك وفي الشهادة', 'name', 'text', `maxlength="60" required value="${esc(APP.S.name)}"`)}<button class="btn line">احفظ الاسم</button></form></div>
   <div class="stack"><form class="panel stack" data-form="newpass"><h2>كلمة المرور</h2>${F('الحالية', 'old', 'password', 'dir="ltr" autocomplete="current-password" required')}${F('الجديدة، 8 أحرف على الأقل', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn line">غيّر كلمة المرور</button></form>
   <section class="panel stack"><h2>رمز الاسترجاع</h2><p class="mut">إذا ضاع رمزك فأصدر رمزًا جديدًا، ويبطل القديم.</p><button class="btn line" data-act="newrec">أصدر رمزًا جديدًا</button></section>
-  <details class="panel"><summary><b>حذف الحساب</b></summary><form class="stack" data-form="delacct"><p>يُحذف حسابك وتقدّمك وواجباتك المسلَّمة وشهاداتك المعتمدة نهائيًا، ومعها كل دورة أنشأتها. لا يمكن التراجع.</p>${F('اكتب كلمة المرور للتأكيد', 'password', 'password', 'dir="ltr" autocomplete="current-password" required')}${err}<button class="btn danger">احذف حسابي نهائيًا</button></form></details></div></div>`)];
+  ${isStaff() ? '' : `<details class="panel"><summary><b>حذف الحساب</b></summary><form class="stack" data-form="delacct"><p>يُحذف حسابك وتقدّمك وواجباتك المسلَّمة وشهاداتك المعتمدة نهائيًا. لا يمكن التراجع.</p>${F('اكتب كلمة المرور للتأكيد', 'password', 'password', 'dir="ltr" autocomplete="current-password" required')}${err}<button class="btn danger">احذف حسابي نهائيًا</button></form></details>`}</div></div>`)];
 };
 ACT.copyrec = () => setUp(shownCode, 'نُسخ الرمز. احفظه في مكان آمن');
 ACT.saverec = () => { const u = URL.createObjectURL(new Blob([`منصة تزكية\nرمز استرجاع الحساب: ${shownCode}\nالبريد: ${user?.email || ''}\n`], { type: 'text/plain;charset=utf-8' })); dl(u, 'tazkiya-recovery.txt'); setTimeout(() => URL.revokeObjectURL(u), 5000); };
-const after = () => { const j = sessionStorage.getItem('tz-join'); go(j ? 'join/' + j : 'class'); };
+const after = () => { const j = !isStaff() && sessionStorage.getItem('tz-join'); if (!j) sessionStorage.removeItem('tz-join'); go(user?.role === 'developer' ? 'staff' : j && user?.approved ? 'join/' + j : 'class'); };
 ACT.recdone = () => { shownCode = null; after(); };
 ACT.newrec = async () => { if (!confirm('سيبطل رمزك القديم. هل تتابع؟')) return; try { shownCode = (await account({ action: 'newcode' })).code; render(); } catch (e) { toast(say(e)); } };
 ACT.out = async () => { await leave(); toast('سجّلت الخروج'); go('home'); };
@@ -151,10 +165,11 @@ const remote = fn => async (d, f) => {
   try { await fn(d, f); } catch (e) { if (er?.isConnected) { er.textContent = say(e); er.hidden = false; } else toast(say(e)); }
   finally { if (b.isConnected) { b.disabled = false; b.textContent = t; } }
 };
+const ROLE = { trainer: 'المدرّب', developer: 'المطوّر', trainee: 'متدرّب' };
 const val = (d, k) => String(d.get(k) || '').trim();
 const login = async (email, password) => { const r = await ask(db.auth.signInWithPassword({ email, password })); await enter(r.user); };
 FORM.login = remote(async d => { await login(val(d, 'email'), String(d.get('password'))); toast('أهلًا ' + (APP.S.name || '')); after(); });
-FORM.signup = remote(async d => { const email = val(d, 'email'), password = String(d.get('password')), name = val(d, 'name'), r = await account({ action: 'signup', email, password, name }); APP.S.uid || (APP.S.name = name); shownCode = r.code; await login(email, password); render(); });
+FORM.signup = remote(async d => { const email = val(d, 'email'), password = String(d.get('password')), name = val(d, 'name'), r = await account({ action: 'signup', email, password, name, join: sessionStorage.getItem('tz-join') || '' }); sessionStorage.removeItem('tz-join'); APP.S.uid || (APP.S.name = name); shownCode = r.code; await login(email, password); render(); });
 FORM.reset = remote(async d => { const email = val(d, 'email'), password = String(d.get('password')), r = await account({ action: 'reset', email, password, code: val(d, 'code') }); shownCode = r.code; await login(email, password); render(); });
 FORM.newpass = remote(async (d, f) => { await ask(db.auth.signInWithPassword({ email: user.email, password: String(d.get('old')) })); await ask(db.auth.updateUser({ password: String(d.get('password')) })); f.reset(); toast('تغيّرت كلمة المرور'); });
 FORM.delacct = remote(async d => { await ask(db.auth.signInWithPassword({ email: user.email, password: String(d.get('password')) })); await account({ action: 'delete' }); await leave(true); toast('حُذف حسابك'); go('home'); });
@@ -164,28 +179,39 @@ const joinForm = () => `<form class="panel stack" data-form="joincode"><h2>ان�
 FORM.joincode = d => go('join/' + val(d, 'code').toUpperCase().replace(/[^A-Z0-9]/g, ''));
 const goal = c => c.goal_unit ? `هدف الدورة: ${esc(C[c.goal_unit - 1].name)}${c.goal_date ? ` حتى ${date(c.goal_date + 'T12:00')}` : ''}` : '';
 P.class = () => {
-  if (!db) return offline(); if (!ready) return loading('دوراتي');
+  if (!db) return offline(); if (!ready) return loading('دورتي');
   const [, id, who] = args();
-  if (!user) return ['دوراتي', page('دوراتي', 'مكان المدرّب ومتدرّبيه: دعوة بالرمز، ومتابعة، وواجبات عليها ملاحظات، وشهادة معتمدة.', `<div class="split"><section class="panel stack"><h2>أنا متدرّب</h2><ul class="ticks"><li>تقدّمك محفوظ على كل أجهزتك</li><li>تسلّم الواجب ويصلك تعليق مدرّبك</li><li>شهادة برقم يمكن التحقق منه</li></ul><div class="row"><a class="btn big" href="#account/new">أنشئ حسابًا</a><a class="btn line big" href="#account">ادخل</a></div></section><section class="panel stack"><h2>أنا مدرّب</h2><ul class="ticks"><li>أنشئ دورة وأرسل رابطها</li><li>اعرف من تقدّم ومن توقّف</li><li>راجع الواجبات واعتمد الشهادات</li></ul><div class="row"><a class="btn big" href="#account/new">أنشئ حسابًا</a><a class="btn line big" href="#account">ادخل</a></div></section></div><p class="mut" style="margin-top:28px">تفضّل العمل بلا حساب؟ يمكنك <a href="#coach">تبادل التقدّم برمز منسوخ</a>.</p>`)];
+  if (!user) return ['دورتي', page('دورتي', 'تعلّم مع مدرّبك: يتابع تقدّمك، ويعلّق على واجباتك، ويعتمد شهادتك.', `<div class="split"><section class="panel stack"><h2>كيف تنضم؟</h2><ol class="how"><li><div><b>أرسل طلب حساب</b>من رابط الدورة، أو من هنا.</div></li><li><div><b>انتظر الموافقة</b>يراجع مدرّب المنصة طلبك ويفعّله.</div></li><li><div><b>ابدأ التعلّم</b>يُحفظ تقدّمك على كل أجهزتك.</div></li></ol><div class="row"><a class="btn big" href="#account/new">اطلب حسابًا</a><a class="btn line big" href="#account">عندي حساب</a></div></section><section class="stack"><h2>ماذا يضيف الحساب؟</h2><ul class="ticks"><li>تكمل من أي جهاز</li><li>تسلّم الواجب ويصلك تعليق مدرّبك</li><li>شهادة برقم يمكن التحقق منه</li></ul><p class="mut">الدروس والأدوات مفتوحة لك من الآن بلا حساب.</p></section></div>`)];
+  if (user.approved === false) return pendingPage();
+  if (user.role === 'developer') return P.staff();
   if (id && who) return traineeView(id, who); if (id) return cohortView(id);
-  return live('دوراتي', 'دوراتي', 'الدورات التي تتعلّم فيها، والدورات التي تدرّبها.', async () => {
-    await loadMine(); const tr = mine.cohorts.filter(c => c.owner === user.id), le = mine.cohorts.filter(c => c.owner !== user.id);
-    return `${le.length ? `<h2>أتعلّم فيها</h2><ul class="tiles">${le.map(c => `<li><a href="#class/${c.id}" class="c2"><h3>${esc(c.name)}</h3><p>المدرّب: ${esc(c.trainer?.name)}</p>${goal(c) ? `<p>${goal(c)}</p>` : ''}<span class="st">افتح الدورة</span></a></li>`).join('')}</ul>` : ''}
-    ${tr.length ? `<h2>أدرّبها</h2><ul class="tiles">${tr.map(c => `<li><a href="#class/${c.id}" class="c1"><h3>${esc(c.name)}</h3><p>${people(c.members[0]?.count || 0)}</p><span class="st">افتح لوحة المدرّب</span></a></li>`).join('')}</ul>` : ''}
-    <div class="split">${joinForm()}<form class="panel stack" data-form="newcohort"><h2>أنشئ دورة</h2><p class="mut">تصبح مدرّبها، وتحصل على رابط ترسله إلى متدرّبيك.</p>${F('اسم الدورة', 'name', 'text', 'maxlength="80" minlength="2" required placeholder="مثال: دورة رمضان"')}${err}<button class="btn">أنشئ الدورة</button></form></div>`;
+  if (user.role === 'trainer') return live('لوحة المدرّب', 'لوحة المدرّب', 'دوراتك، وما ينتظرك اليوم.', async () => {
+    const [, subs] = await Promise.all([loadMine(), ask(db.from('submissions').select('cohort_id').eq('status', 'sent'))]); await loadTeam();
+    const all = mine.cohorts.reduce((n, c) => n + (c.members[0]?.count || 0), 0), w = id => subs.filter(s => s.cohort_id === id).length;
+    return `<div class="nums"><div><b>${waiting}</b>طلبات تسجيل</div><div><b>${subs.length}</b>واجبات تنتظرك</div><div><b>${all}</b>متدرّبون في الدورات</div><div><b>${mine.cohorts.length}</b>الدورات</div></div>
+    ${waiting ? `<div class="note act"><p><b>عندك ${waiting === 1 ? 'طلب تسجيل واحد' : `طلبات تسجيل: ${waiting}`}</b> بانتظار موافقتك.</p><a class="btn" href="#staff">راجع الطلبات</a></div>` : ''}
+    ${mine.cohorts.length ? `<h2>الدورات</h2><ul class="tiles">${mine.cohorts.map(c => `<li><a href="#class/${c.id}" class="c${w(c.id) ? 3 : 1}"><h3>${esc(c.name)}</h3><p>${people(c.members[0]?.count || 0)}${goal(c) ? `<br>${goal(c)}` : ''}</p><span class="st">${w(c.id) ? `واجبات تنتظرك: ${w(c.id)}` : 'افتح الدورة'}</span></a></li>`).join('')}</ul>` : ''}
+    <form class="panel stack" data-form="newcohort" style="max-width:620px"><h2>${mine.cohorts.length ? 'أنشئ دورة أخرى' : 'أنشئ دورتك الأولى'}</h2><p class="mut">تحصل على رابط ترسله إلى متدرّبيك ليسجّلوا منه.</p>${F('اسم الدورة', 'name', 'text', 'maxlength="80" minlength="2" required placeholder="مثال: دورة رمضان"')}${err}<button class="btn">أنشئ الدورة</button></form>`;
+  });
+  return live('دورتي', 'دورتي', 'رسائل مدرّبك وواجباتك وملاحظاته.', async () => {
+    await loadMine(); if (user.approved === false) { render(true); return ''; }
+    return `${learning().length ? `<ul class="tiles">${learning().map(c => `<li><a href="#class/${c.id}" class="c2"><h3>${esc(c.name)}</h3><p>المدرّب: ${esc(c.trainer?.name)}${goal(c) ? `<br>${goal(c)}` : ''}</p><span class="st">افتح الدورة</span></a></li>`).join('')}</ul>` : '<div class="note"><h3>حسابك مفعّل</h3><p>لم تنضم إلى دورة بعد. اكتب رمز الدورة، أو افتح الرابط الذي أرسله مدرّبك.</p></div>'}<div style="max-width:620px">${joinForm()}</div>`;
   });
 };
+const pendingPage = () => ['بانتظار الموافقة', page('وصل طلبك', 'يراجعه مدرّب المنصة، ثم يُفعَّل حسابك.', `<div class="cheer">${lamp(.45)}<div><h2>بانتظار الموافقة</h2><p>لا تصلك رسالة بريد. عُد إلى هذه الصفحة لاحقًا، وستجد دورتك هنا حين يُقبل طلبك.</p></div></div><div class="row" style="margin-top:24px"><button class="btn big" data-act="recheck">تحقّق الآن</button><a class="btn line big" href="#path">ابدأ الدروس أثناء الانتظار</a></div>`)];
+ACT.recheck = async b => { b.disabled = true; try { await loadMine(); if (user.approved) return render(); toast('ما زال طلبك قيد المراجعة'); } catch (e) { toast(say(e)); } b.disabled = false; };
 FORM.newcohort = remote(async d => { const r = await ask(db.from('cohorts').insert({ name: val(d, 'name') }).select('id').single()); await loadMine(); toast('أُنشئت الدورة'); go('class/' + r.id); });
 
 P.join = code => {
   if (!db) return offline(); if (!ready) return loading('انضمام'); if (!code) return P.class();
+  if (user?.approved === false) return pendingPage();
   return live('انضمام إلى دورة', 'انضمام إلى دورة', '', async () => {
     const c = (await ask(db.rpc('peek_cohort', { p_code: code })))[0]; if (!c) { sessionStorage.removeItem('tz-join'); return `<div class="res bad"><p>${MSG.bad_code}</p></div>${joinForm()}`; }
     if (!user) sessionStorage.setItem('tz-join', code);
-    return `<div class="panel stack" style="max-width:720px"><h2>${esc(c.name)}</h2><p>المدرّب: <b>${esc(c.trainer)}</b></p>${!c.open ? `<p>${MSG.closed}</p>` : `<div class="note"><h3>سيرى مدرّبك</h3><p>اسمك، وعدد دروسك، ونتائج اختباراتك، ومجموع قياسك قبل البرنامج وبعده، وآخر يوم نشطت فيه، والواجب الذي تسلّمه بنفسك.</p><h3>لن يرى</h3><p>دفتر المحاسبة، وإجاباتك التي لم تسلّمها، واختياراتك في المواقف، وتفاصيل القياس.</p></div><div class="row">${user ? `<button class="btn big" data-act="dojoin" data-c="${esc(code)}">انضم إلى الدورة</button>` : '<a class="btn big" href="#account/new">أنشئ حسابًا وانضم</a><a class="btn line big" href="#account">عندي حساب</a>'}</div>`}</div>`;
+    return `<div class="panel stack" style="max-width:720px"><h2>${esc(c.name)}</h2><p>المدرّب: <b>${esc(c.trainer)}</b></p>${isStaff() ? `<p>${MSG.staff_account}</p>` : !c.open ? `<p>${MSG.closed}</p>` : `<div class="note"><h3>سيرى مدرّبك</h3><p>اسمك، وعدد دروسك، ونتائج اختباراتك، ومجموع قياسك قبل البرنامج وبعده، وآخر يوم نشطت فيه، والواجب الذي تسلّمه بنفسك.</p><h3>لن يرى</h3><p>دفتر المحاسبة، وإجاباتك التي لم تسلّمها، واختياراتك في المواقف، وتفاصيل القياس.</p></div><div class="row">${user ? `<button class="btn big" data-act="dojoin" data-c="${esc(code)}">انضم إلى الدورة</button>` : '<a class="btn big" href="#account/new">اطلب الانضمام</a><a class="btn line big" href="#account">عندي حساب</a>'}</div>`}</div>`;
   });
 };
-ACT.dojoin = async b => { b.disabled = true; try { const id = await ask(db.rpc('join_cohort', { p_code: b.dataset.c })); sessionStorage.removeItem('tz-join'); await loadMine(); toast('انضممت إلى الدورة'); go('class/' + id); } catch (e) { if (['own_cohort', 'closed', 'full'].includes(e.message)) sessionStorage.removeItem('tz-join'); toast(say(e)); b.disabled = false; } };
+ACT.dojoin = async b => { b.disabled = true; try { const id = await ask(db.rpc('join_cohort', { p_code: b.dataset.c })); sessionStorage.removeItem('tz-join'); await loadMine(); toast('انضممت إلى الدورة'); go('class/' + id); } catch (e) { if (['staff_account', 'closed', 'full'].includes(e.message)) sessionStorage.removeItem('tz-join'); toast(say(e)); b.disabled = false; } };
 
 const ST = { sent: 'بانتظار المراجعة', redo: 'أعد المحاولة', ok: 'مقبول' };
 const pill = s => `<span class="pill ${s}">${ST[s]}</span>`;
@@ -199,7 +225,7 @@ const quiet = r => r.units < 8 && (r.idle === null ? (Date.now() - new Date(r.jo
 function cohortView(id) {
   return live('الدورة', 'الدورة', '', async box => {
     const c = await ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,trainer:profiles!cohorts_owner_fkey(name)').eq('id', id).maybeSingle());
-    if (!c) return '<div class="res bad stack"><p>هذه الدورة غير موجودة، أو لم تعد عضوًا فيها.</p><div class="row"><a class="btn" href="#class">افتح دوراتي</a></div></div>';
+    if (!c) return '<div class="res bad stack"><p>هذه الدورة غير موجودة، أو لم تعد عضوًا فيها.</p><div class="row"><a class="btn" href="#class">عد إلى الدورات</a></div></div>';
     const h = $('.lead h1'); if (h && box.isConnected) h.textContent = c.name; document.title = `${c.name} | منصة تزكية`;
     if (c.owner !== user.id) { await loadMine(); return learner(c); }
     const [ms, subs, certs] = await Promise.all([ask(db.from('members').select(TRAIN).eq('cohort_id', id).order('joined_at')), ask(db.from('submissions').select('user_id,unit,answer,status,feedback,sent_at').eq('cohort_id', id).order('sent_at')), ask(db.from('certs').select('user_id,code').eq('cohort_id', id))]);
@@ -221,15 +247,19 @@ const table = () => {
   const rows = board.rows.filter(FILTERS[filter][1]), cid = board.c.id;
   return rows.length ? `<div class="tbl st people"><table><thead><tr><th scope="col">المتدرّب</th><th scope="col">التقدّم</th><th scope="col">الاختبارات</th><th scope="col">القياس</th><th scope="col">آخر نشاط</th></tr></thead><tbody>${rows.map(r => `<tr><th scope="row"><a href="#class/${cid}/${r.id}">${esc(r.name)}</a></th><td data-l="التقدّم"><div class="pg"><div class="bar"><i style="width:${r.pct}%"></i></div><b>${r.pct}%</b></div></td><td data-l="الاختبارات">${r.qn} من 8</td><td data-l="القياس">${r.pre ? num(r.pre) + (r.post ? ' ثم ' + num(r.post) : '') : 'لم يقِس'}</td><td data-l="آخر نشاط">${r.at ? when(r.at) : 'لم يبدأ'}${quiet(r) ? ' <span class="pill redo">توقّف</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">لا يوجد أحد في هذه القائمة.</p>';
 };
+const insight = rows => {
+  const D = C.map(u => { const q = rows.map(r => r.quiz[u.id]).filter(v => v != null).map(num); return { u, n: q.length, ok: q.filter(v => v >= PASS).length, avg: q.length ? q.reduce((a, v) => a + v, 0) / q.length : 0 }; }), hard = D.filter(d => d.n).sort((a, b) => a.avg - b.avg)[0];
+  return `<section class="panel stack"><h2>أداء الوحدات</h2><p class="mut">نسبة من اجتاز اختبار كل وحدة من متدرّبي الدورة.</p><div class="uchart">${D.map(d => `<div><span>${d.u.id}. ${d.u.name}</span><div class="bar"><i style="width:${Math.round(d.ok / rows.length * 100)}%"></i></div><b>${d.ok} من ${rows.length}</b><small>${d.n ? `متوسط ${d.avg.toFixed(1).replace('.0', '')} من 4` : 'لم يُختبر أحد'}</small></div>`).join('')}</div>${hard && hard.avg < 4 ? `<p class="note">أقل متوسط في «${hard.u.name}». قد تحتاج هذه الوحدة إلى شرح إضافي منك.</p>` : ''}</section>`;
+};
 const dash = () => {
   const { c, rows, subs } = board, wait = subs.filter(s => s.status === 'sent'), n = rows.length, avg = n ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / n) : 0, nm = id => rows.find(r => r.id === id)?.name || '';
   if (filter === 'wait' && !wait.length) filter = 'all';
-  const invite = `<section class="panel stack invite"><h2>ادعُ متدرّبيك</h2><p class="mut">أرسل الرابط، أو أعطهم الرمز ليكتبوه في صفحة «دوراتي».</p><output class="bigcode" dir="ltr">${c.code}</output><div class="row"><button class="btn" data-act="invcopy">انسخ رابط الدعوة</button><button class="btn line" data-act="invshare">أرسل دعوة</button></div></section>`;
+  const invite = `<section class="panel stack invite"><h2>ادعُ متدرّبيك</h2><p class="mut">أرسل الرابط. من يسجّل منه يصلك طلبه، وبعد موافقتك يُضاف إلى هذه الدورة مباشرة.</p><output class="bigcode" dir="ltr">${c.code}</output><div class="row"><button class="btn" data-act="invcopy">انسخ رابط الدعوة</button><button class="btn line" data-act="invshare">أرسل دعوة</button></div></section>`;
   const manage = `<form class="panel stack" data-form="cohort"><h2>رسالة الدورة وهدفها</h2><label class="f">رسالة تظهر لكل المتدرّبين<textarea name="notice" maxlength="1000" class="short">${esc(c.notice)}</textarea></label><div class="two"><label class="f">الهدف القادم<select name="unit"><option value="">بلا هدف</option>${C.map(u => `<option value="${u.id}"${u.id === c.goal_unit ? ' selected' : ''}>${u.id}. ${u.name}</option>`).join('')}</select></label>${F('حتى تاريخ', 'date', 'date', `value="${esc(c.goal_date || '')}"`)}</div>${err}<button class="btn">احفظ الرسالة والهدف</button></form>`;
   return `${n ? `<div class="nums"><div><b>${n}</b>المتدرّبون</div><div><b>${rows.filter(r => r.idle !== null && r.idle < 7).length}</b>نشطوا هذا الأسبوع</div><div><b>${avg}%</b>متوسط التقدّم</div><div><b>${wait.length}</b>واجبات تنتظرك</div></div>` : ''}
   ${!n ? invite : ''}
   ${wait.length ? `<h2>واجبات تنتظر مراجعتك</h2>${wait.slice(0, 10).map(s => review(s, nm(s.user_id))).join('')}${wait.length > 10 ? `<p class="mut">تظهر أقدم عشرة. يظهر الباقي بعد مراجعتها.</p>` : ''}` : ''}
-  ${n ? `<div class="head2"><h2>المتدرّبون</h2><button class="btn text" data-act="csv">نزّل جدول Excel</button></div><div class="chips" role="group" aria-label="تصفية">${Object.entries(FILTERS).map(([k, f]) => `<button data-act="filt" data-f="${k}" aria-pressed="${filter === k}">${f[0]} (${rows.filter(f[1]).length})</button>`).join('')}</div><div id="tb">${table()}</div>` : ''}
+  ${n ? `<div class="head2"><h2>المتدرّبون</h2><button class="btn text" data-act="csv">نزّل جدول Excel</button></div><div class="chips" role="group" aria-label="تصفية">${Object.entries(FILTERS).map(([k, f]) => `<button data-act="filt" data-f="${k}" aria-pressed="${filter === k}">${f[0]} (${rows.filter(f[1]).length})</button>`).join('')}</div><div id="tb">${table()}</div>${insight(rows)}` : ''}
   <div class="split">${n ? invite : ''}${manage}</div>
   <details class="panel"><summary><b>إعدادات الدورة</b></summary><div class="stack"><form class="stack" data-form="rename">${F('اسم الدورة', 'name', 'text', `maxlength="80" minlength="2" required value="${esc(c.name)}"`)}${err}<button class="btn line">احفظ الاسم</button></form><p>${c.open ? 'التسجيل مفتوح لكل من عنده الرمز.' : 'التسجيل مغلق، ولن ينضم أحد جديد.'}</p><div class="row"><button class="btn line" data-act="openc">${c.open ? 'أغلق التسجيل' : 'افتح التسجيل'}</button><button class="btn danger" data-act="delc">احذف الدورة</button></div></div></details>`;
 };
@@ -258,7 +288,7 @@ ACT.csv = () => {
 function traineeView(id, who) {
   return live('المتدرّب', 'المتدرّب', '', async box => {
     const [ms, subs, certs] = await Promise.all([ask(db.from('members').select(TRAIN).eq('cohort_id', id).eq('user_id', who)), ask(db.from('submissions').select('user_id,unit,answer,status,feedback,sent_at').eq('cohort_id', id).eq('user_id', who).order('unit')), ask(db.from('certs').select('code,issued_at').eq('cohort_id', id).eq('user_id', who))]);
-    if (!ms.length || who === user.id) return '<div class="res bad stack"><p>هذا المتدرّب ليس في الدورة.</p><div class="row"><a class="btn" href="#class">افتح دوراتي</a></div></div>';
+    if (!ms.length || who === user.id) return '<div class="res bad stack"><p>هذا المتدرّب ليس في الدورة.</p><div class="row"><a class="btn" href="#class">عد إلى الدورات</a></div></div>';
     const r = row(ms[0]), h = $('.lead h1'); if (h && box.isConnected) h.textContent = r.name; document.title = `${r.name} | منصة تزكية`;
     return `<p><a href="#class/${id}">عد إلى الدورة</a></p><div class="nums"><div><b>${r.pct}%</b>التقدّم</div><div><b>${r.les}</b>دروس من ${LN}</div><div><b>${r.units}</b>وحدات مكتملة من 8</div><div><b>${r.pre ? num(r.pre) + (r.post ? ' ← ' + num(r.post) : '') : 'لا يوجد'}</b>القياس من 50</div></div><p>انضم ${when(r.joined)}، وآخر نشاط: ${r.at ? when(r.at) : 'لم يبدأ'}.</p>
     <h2>الاختبارات</h2><div class="qz">${C.map(u => { const s = r.quiz[u.id]; return `<div class="${s == null ? '' : num(s) >= PASS ? 'ok' : 'redo'}"><b>${s == null ? 'لم يُختبر' : num(s) + ' من 4'}</b>${u.name}</div>`; }).join('')}</div>
@@ -271,9 +301,44 @@ ACT.certify = async b => { b.disabled = true; try { await ask(db.rpc('issue_cert
 ACT.uncert = async b => { if (!confirm('لن يعود رقم التحقق صالحًا. هل تسحب الاعتماد؟')) return; try { await ask(db.from('certs').delete().eq('code', b.dataset.c)); toast('سُحب الاعتماد'); render(true); } catch (e) { toast(say(e)); } };
 ACT.kick = async b => { if (!confirm('تُحذف واجباته في هذه الدورة، ويبقى تقدّمه في حسابه. هل تزيله؟')) return; try { await ask(db.from('members').delete().eq('cohort_id', b.dataset.c).eq('user_id', b.dataset.u)); toast('أُزيل المتدرّب'); go('class/' + b.dataset.c); } catch (e) { toast(say(e)); } };
 
+/* ---------- إدارة الحسابات: المدرّب والمطوّر ---------- */
+let staffCode = null, uq = '';
+const LOGT = { approve: 'وافق على حساب', reject: 'رفض طلب', delete: 'حذف حساب', code: 'أصدر رمز دخول جديدًا لـ', trainer: 'عيّن مدرّبًا:', untrainer: 'ألغى تعيين المدرّب' };
+const nrm = t => String(t).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const userRows = () => {
+  const L = team.filter(x => x.approved && (!uq || nrm(x.name + ' ' + x.email).includes(nrm(uq))));
+  return L.length ? `<div class="tbl st people"><table><thead><tr><th scope="col">الاسم</th><th scope="col">الدور</th><th scope="col">الدورات</th><th scope="col">آخر دخول</th><th scope="col">إجراء</th></tr></thead><tbody>${L.map(x => { const code = x.role === 'trainee' || (x.role === 'trainer' && user.role === 'developer'); return `<tr><th scope="row">${esc(x.name)}<small class="em"><bdi>${esc(x.email)}</bdi></small></th><td data-l="الدور"><span class="pill${x.role === 'trainee' ? '' : ' ok'}">${ROLE[x.role]}</span></td><td data-l="الدورات">${x.role === 'trainee' ? esc(x.cohorts || 'لم ينضم بعد') : ''}</td><td data-l="آخر دخول">${x.seen_at ? when(x.seen_at) : 'لم يدخل'}</td><td data-l="إجراء">${code ? `<button class="btn text" data-act="ucode" data-u="${x.id}">نسي كلمة المرور</button>` : ''}${user.role === 'developer' && x.role === 'trainee' && !team.some(z => z.role === 'trainer') ? `<button class="btn text" data-act="utr" data-u="${x.id}">عيّنه مدرّبًا</button>` : ''}${user.role === 'developer' && x.role === 'trainer' ? `<button class="btn text" data-act="untr" data-u="${x.id}">ألغِ تعيينه</button>` : ''}${x.role === 'trainee' ? `<button class="btn danger" data-act="udel" data-u="${x.id}">احذف</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="mut">لا نتائج. جرّب جزءًا من الاسم أو البريد.</p>';
+};
+P.staff = () => {
+  if (!db) return offline(); if (!ready) return loading('الحسابات'); if (!isStaff()) return ['للمسؤولين', page('هذه الصفحة للمسؤولين', 'يدخلها المدرّب والمطوّر فقط.', '<a class="btn" href="#account">ادخل بحسابك</a>')];
+  return live('الحسابات', 'الحسابات والطلبات', 'لا يُفعَّل أي حساب إلا بموافقة من هنا.', async () => {
+    const [, log] = await Promise.all([loadTeam(), ask(db.from('admin_log').select('admin_name,action,target,at').order('id', { ascending: false }).limit(15))]);
+    const P0 = team.filter(x => !x.approved), tr = team.filter(x => x.approved && x.role === 'trainee');
+    return `${staffCode ? `<div class="codecard stack"><h2>رمز دخول جديد لـ ${esc(staffCode.name)}</h2><p>أرسله إليه وحده. يفتح «دخول» ثم «نسيت كلمة المرور؟»، ويكتب بريده وهذا الرمز، ويختار كلمة مرور جديدة. لن يظهر الرمز مرة أخرى.</p><output class="bigcode" dir="ltr">${staffCode.code}</output><div class="row"><button class="btn lit" data-act="ucopy">انسخ رسالة جاهزة</button><button class="btn line" data-act="uhide">أخفِ الرمز</button></div></div>` : ''}
+    <div class="nums"><div><b>${P0.length}</b>طلبات جديدة</div><div><b>${tr.length}</b>متدرّبون مفعّلون</div><div><b>${tr.filter(x => x.seen_at && Date.now() - new Date(x.seen_at) < 6048e5).length}</b>دخلوا هذا الأسبوع</div><div><b>${tr.filter(x => !x.cohorts).length}</b>بلا دورة</div></div>
+    ${user.role === 'developer' && !team.some(x => x.role === 'trainer') ? '<div class="note"><h3>لا يوجد مدرّب بعد</h3><p>يسجّل المدرّب حسابًا عاديًا، فتوافق عليه هنا، ثم تضغط «عيّنه مدرّبًا» بجانب اسمه.</p></div>' : ''}
+    <div class="head2"><h2>طلبات التسجيل</h2>${P0.length > 1 ? `<button class="btn line" data-act="uall">وافق على الكل (${P0.length})</button>` : ''}</div>
+    ${P0.length ? `<ul class="reqs">${P0.map(x => `<li><div><b>${esc(x.name)}</b><small class="em"><bdi>${esc(x.email)}</bdi></small><small class="mut">${when(x.created_at)}${x.wants ? `، يطلب دورة «${esc(x.wants)}»` : '، سجّل دون رابط دورة'}</small></div><div class="row"><button class="btn" data-act="uok" data-u="${x.id}">وافق</button><button class="btn danger" data-act="udel" data-u="${x.id}">ارفض</button></div></li>`).join('')}</ul>` : '<p class="mut">لا طلبات جديدة.</p>'}
+    <h2>الحسابات المفعّلة</h2><label class="f" style="max-width:480px">ابحث بالاسم أو البريد<input type="text" id="uq" value="${esc(uq)}" autocomplete="off"></label><div id="ut">${userRows()}</div>
+    ${log.length ? `<details class="panel"><summary><b>سجل الإجراءات</b></summary><ul class="log">${log.map(l => `<li>${esc(l.admin_name)} ${LOGT[l.action] || esc(l.action)} <b>${esc(l.target)}</b><small class="mut">${new Date(l.at).toLocaleString('ar-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' })}</small></li>`).join('')}</ul></details>` : ''}
+    ${user.role === 'developer' ? '<section class="panel stack"><h2>روابط المطوّر</h2><div class="row"><a class="btn line" href="https://supabase.com/dashboard/project/pmlrkawjoyyxtibcxprx" target="_blank" rel="noopener">قاعدة البيانات</a><a class="btn line" href="https://github.com/m08ij/tazkiya" target="_blank" rel="noopener">الكود</a><a class="btn line" href="https://github.com/m08ij/tazkiya/actions" target="_blank" rel="noopener">الفحص اليومي</a></div></section>' : ''}`;
+  });
+};
+const who = b => team.find(x => x.id === b.dataset.u);
+const work = fn => async b => { b.disabled = true; try { await fn(b); } catch (e) { toast(say(e)); if (b.isConnected) b.disabled = false; } };
+ACT.uok = work(async b => { const x = who(b); await ask(db.rpc('approve_user', { p_user: x.id })); toast(`فُعّل حساب ${x.name}`); render(true); });
+ACT.uall = work(async b => { const L = team.filter(x => !x.approved); if (!confirm(`توافق على ${L.length} من الطلبات دفعة واحدة؟`)) { b.disabled = false; return; } for (const x of L) await ask(db.rpc('approve_user', { p_user: x.id })); toast('فُعّلت كل الحسابات'); render(true); });
+ACT.udel = work(async b => { const x = who(b); if (!confirm(x.approved ? `يُحذف حساب ${x.name} وتقدّمه وواجباته نهائيًا. هل تتابع؟` : `يُرفض طلب ${x.name} ويُحذف. هل تتابع؟`)) { b.disabled = false; return; } await account({ action: 'staff_delete', user: x.id }); toast(x.approved ? 'حُذف الحساب' : 'رُفض الطلب'); render(true); });
+ACT.ucode = work(async b => { const x = who(b); if (!confirm(`يُصدر رمز جديد لـ ${x.name} ويبطل رمزه القديم. هل تتابع؟`)) { b.disabled = false; return; } staffCode = { name: x.name, email: x.email, code: (await account({ action: 'staff_code', user: x.id })).code }; render(); });
+ACT.utr = work(async b => { const x = who(b); if (!confirm(`يصبح ${x.name} (${x.email}) مدرّب المنصة والمسؤول عنها، ويرى متدرّبيه وواجباتهم. هل تتابع؟`)) { b.disabled = false; return; } await ask(db.rpc('set_trainer', { p_user: x.id, p_on: true })); toast(`${x.name} هو المدرّب الآن`); render(true); });
+ACT.untr = work(async b => { const x = who(b); if (!confirm(`يعود ${x.name} متدرّبًا عاديًا. هل تتابع؟`)) { b.disabled = false; return; } await ask(db.rpc('set_trainer', { p_user: x.id, p_on: false })); toast('أُلغي التعيين'); render(true); });
+ACT.ucopy = () => setUp(`مرحبًا ${staffCode.name}، هذا رمز لتختار كلمة مرور جديدة في منصة تزكية:\n${staffCode.code}\nافتح الرابط، واكتب بريدك والرمز وكلمة المرور الجديدة:\n${SITE}#account/reset`, 'نُسخت الرسالة');
+ACT.uhide = () => { staffCode = null; render(true); };
+document.addEventListener('input', e => { if (e.target.id === 'uq') { uq = e.target.value; $('#ut').innerHTML = userRows(); } });
+
 /* تسليم الواجب من صفحة الوحدة */
 APP.taskExtra = id => {
-  const cs = user ? mine.cohorts.filter(c => c.owner !== user.id) : []; if (!cs.length) return '';
+  const cs = learning(); if (!cs.length) return '';
   const a = (APP.S.task[id] || '').trim();
   return `<section class="stack" id="handin">${cs.map(c => { const s = mine.subs.find(x => x.cohort_id === c.id && x.unit === +id), same = s && s.answer === a; return `<div class="panel stack"><h2>${esc(c.name)}</h2>${s ? `<p>${pill(s.status)}</p>` : '<p class="mut">لم تسلّم هذا الواجب بعد.</p>'}${s?.feedback ? `<p class="fbk pre"><b>ملاحظة المدرّب:</b> ${esc(s.feedback)}</p>` : ''}${!a ? '<p class="mut">اكتب إجابتك واحفظها أولًا، ثم سلّمها.</p>' : same && s.status !== 'redo' ? '' : same ? '<p class="mut">عدّل إجابتك واحفظها، ثم سلّمها من جديد.</p>' : `<button class="btn" data-act="handin" data-c="${c.id}" data-n="${id}">${s ? 'سلّم الإجابة المعدّلة' : 'سلّم الواجب إلى مدرّبك'}</button>`}</div>`; }).join('')}</section>`;
 };
@@ -289,7 +354,7 @@ P.verify = code => {
   return live('التحقق من شهادة', 'التحقق من شهادة', '', async () => { const c = (await ask(db.rpc('verify_cert', { p_code: code })))[0]; return (c ? `<div class="cheer">${lamp(1)}<div><h2>شهادة صحيحة</h2><p><b>${esc(c.name)}</b> أتمّ البرنامج في «${esc(c.cohort)}».</p><p>اعتمدها المدرّب ${esc(c.trainer)}، ${date(c.issued_at)}.</p></div></div>` : '<div class="res bad"><p>لا توجد شهادة معتمدة بهذا الرقم. تأكد من كتابته كاملًا.</p></div>') + f; });
 };
 FORM.verify = d => go('verify/' + val(d, 'code').toUpperCase().replace(/[^A-Z0-9]/g, ''));
-P.privacy = () => ['الخصوصية', page('ماذا نحفظ ومن يراه؟', '', `<div class="stack"><div class="tbl st"><table><thead><tr><th scope="col">البيانات</th><th scope="col">أين تُحفظ</th><th scope="col">من يراها في المنصة</th></tr></thead><tbody>${[['تقدّمك بلا حساب', 'في متصفحك فقط', 'أنت'], ['تقدّمك مع حساب', 'في متصفحك وفي حسابك', 'أنت'], ['ملخص تقدّمك: الدروس والاختبارات ومجموع القياس وآخر نشاط', 'في حسابك', 'أنت ومدرّب الدورة التي انضممت إليها'], ['الواجب الذي سلّمته', 'في الدورة', 'أنت ومدرّب الدورة'], ['دفتر المحاسبة', 'في متصفحك، وفي حسابك إن اخترت ذلك', 'أنت وحدك'], ['شهادة اعتمدها مدرّبك', 'في الدورة', 'كل من يعرف رقم التحقق يرى الاسم والدورة والمدرّب والتاريخ']].map(r => `<tr><th scope="row">${r[0]}</th><td data-l="أين تُحفظ">${r[1]}</td><td data-l="من يراها">${r[2]}</td></tr>`).join('')}</tbody></table></div><p>تُحفظ بيانات الحسابات لدى خدمة Supabase في خادم بألمانيا. يستطيع المشرف التقني للمنصة الوصول إلى قاعدة البيانات عند الصيانة، فلا تكتب في الواجبات ما لا تريد حفظه خارج جهازك.</p><p>كلمة المرور محفوظة مشفّرة ولا يعرفها أحد. لا نستخدم إعلانات ولا أدوات تتبّع. ويمكنك حذف حسابك وكل بياناته من <a href="#account">صفحة الحساب</a>.</p></div>`)];
+P.privacy = () => ['الخصوصية', page('ماذا نحفظ ومن يراه؟', '', `<div class="stack"><div class="tbl st"><table><thead><tr><th scope="col">البيانات</th><th scope="col">أين تُحفظ</th><th scope="col">من يراها في المنصة</th></tr></thead><tbody>${[['تقدّمك بلا حساب', 'في متصفحك فقط', 'أنت'], ['تقدّمك مع حساب', 'في متصفحك وفي حسابك', 'أنت'], ['اسمك وبريدك وآخر دخول', 'في حسابك', 'أنت والمدرّب والمطوّر'], ['ملخص تقدّمك: الدروس والاختبارات ومجموع القياس وآخر نشاط', 'في حسابك', 'أنت ومدرّب الدورة التي انضممت إليها'], ['الواجب الذي سلّمته', 'في الدورة', 'أنت ومدرّب الدورة'], ['دفتر المحاسبة', 'في متصفحك، وفي حسابك إن اخترت ذلك', 'أنت وحدك'], ['شهادة اعتمدها مدرّبك', 'في الدورة', 'كل من يعرف رقم التحقق يرى الاسم والدورة والمدرّب والتاريخ']].map(r => `<tr><th scope="row">${r[0]}</th><td data-l="أين تُحفظ">${r[1]}</td><td data-l="من يراها">${r[2]}</td></tr>`).join('')}</tbody></table></div><p>تُحفظ بيانات الحسابات لدى خدمة Supabase في خادم بألمانيا. يستطيع مطوّر المنصة الوصول إلى قاعدة البيانات عند الصيانة، فلا تكتب في الواجبات ما لا تريد حفظه خارج جهازك.</p><p>كلمة المرور محفوظة مشفّرة ولا يراها أحد. إذا نسيتها يستطيع المدرّب أو المطوّر إصدار رمز لتختار غيرها، ويُسجَّل ذلك. لا نستخدم إعلانات ولا أدوات تتبّع. ويمكنك حذف حسابك وكل بياناته من <a href="#account">صفحة الحساب</a>.</p></div>`)];
 
 APP.wipeRemote = async () => { APP.S.uid = user?.id; if (user) { store(); await sync(true); } };
 APP.signedIn = () => !!user;
@@ -299,8 +364,8 @@ APP.afterRender = badge;
 APP.start();
 if (db) (async () => {
   try { const { data } = await db.auth.getSession(); if (data.session) { user = { id: data.session.user.id, email: data.session.user.email }; ready = true; badge(); await enter(data.session.user); } } catch (e) { console.warn(e); }
-  ready = true; badge();
-  if (/^#(account|class|join|t\/)/.test(location.hash) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) render(true);
+  ready = true; badge(); APP.drawNav();
+  if (/^#(account|class|join|staff|t\/)/.test(location.hash) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) render(true);
   db.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && user && !leaving) setTimeout(() => location.reload()); });
 })();
 })();
