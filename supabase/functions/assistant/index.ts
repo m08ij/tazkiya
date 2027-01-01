@@ -27,6 +27,8 @@ async function models(): Promise<Model[]> {
   return [...list.m].sort((a, b) => score(b) - score(a));
 }
 const learn = async (id: string, ok: boolean, ms: number) => { const { data: x } = await db.from("ai_models").select("rate,ms").eq("id", id).maybeSingle(); await db.from("ai_models").upsert({ id, rate: (x?.rate ?? .8) * .7 + (ok ? .3 : 0), ms: Math.round(ok ? (x?.ms ?? ms) * .6 + ms * .4 : x?.ms ?? 6000), at: new Date().toISOString() }); };
+// ما لا ينتظره السائل
+const later = (p: PromiseLike<unknown>) => { const q = Promise.resolve(p).catch((e) => console.warn(e)); (globalThis as any).EdgeRuntime?.waitUntil(q); };
 
 type Ref = { t: string; h: string; x: string; scan?: boolean; book?: boolean };
 type Db = { n: number; df: Record<string, number>; pages: { id: string; n: number; title: string; author: string; shift: number; scan: boolean; x: string }[] };
@@ -85,10 +87,10 @@ async function complete(key: string, messages: unknown[], ctx: Ref[]) {
       const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(g === fast ? 25000 : 45000), headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
         body: JSON.stringify({ models: g.map((m) => m.id), messages, temperature: 0.2, max_tokens: g === fast ? 1000 : 3000, reasoning: g === fast ? { enabled: false } : { effort: "low", exclude: true }, provider: { sort: "latency", max_price: { prompt: 0, completion: 0 } } }) });
       if (r.status === 401 || r.status === 403) return { error: "key" };
-      if (!r.ok) { busy ||= r.status === 429; console.warn("openrouter", r.status, id); if (r.status !== 402) await learn(id, false, 0); continue; }
+      if (!r.ok) { busy ||= r.status === 429; console.warn("openrouter", r.status, id); if (r.status !== 402) later(learn(id, false, 0)); continue; }
       const j = await r.json(); id = g.find((m) => String(j.model || "").startsWith(m.id.replace(":free", "")))?.id ?? id;
-      const a = check(String(j.choices?.[0]?.message?.content || ""), ctx); await learn(id, !!a, Date.now() - t0); if (a) return { answer: a, model: id };
-    } catch (e) { console.warn("openrouter", (e as Error).name, id); await learn(id, false, 0).catch(() => {}); }
+      const a = check(String(j.choices?.[0]?.message?.content || ""), ctx); later(learn(id, !!a, Date.now() - t0)); if (a) return { answer: a, model: id };
+    } catch (e) { console.warn("openrouter", (e as Error).name, id); later(learn(id, false, 0)); }
   }
   return { error: busy ? "busy" : "unsure" };
 }
@@ -133,15 +135,17 @@ Deno.serve(async (req) => {
     if (q.length < 3) return out({ error: "short" }, 400);
     const find = b.action === "find";
     if (!left && !find) return out({ error: "ai_limit" }, 429);
-    const tk = (find ? "find:" : "asktry:") + user.id; if (await count(tk, 1) >= 30) return out({ error: "slow" }, 429);
-    await db.from("hits").insert({ key: tk });
+    const tk = (find ? "find:" : "asktry:") + user.id; later(db.from("hits").insert({ key: tk }));
+    // زر المتابعة يضيف طلبه قبل السؤال، والبحث يكون بالسؤال وحده
+    const sq = q.replace(/^.*?، عن سؤالي: /, "");
 
     // نصوص الدورات تُقرأ بصلاحية السائل نفسه، ومراجع الكتب من جهته وحدها
     const mine = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { ...opt, global: { headers: { Authorization: "Bearer " + token } } });
     const lib = async (t: string): Promise<Db> => { const w = query(t); if (!w.length) return { n: 0, df: {}, pages: [] }; const { data, error } = await db.rpc("search_refs", { p_org: my.org_id, p_words: w }); if (error) throw error; return data; };
-    const [base, { data: texts }, L1] = await Promise.all([course(), mine.from("resources").select("title,body,cohort_id").eq("kind", "text").limit(60), lib(q)]);
+    const [tries, base, { data: texts }, L1] = await Promise.all([count(tk, 1), course(), mine.from("resources").select("title,body,cohort_id").eq("kind", "text").limit(60), lib(sq)]);
+    if (tries >= 30) return out({ error: "slow" }, 429);
     const own = (texts || []).flatMap((t) => (t.body.match(/[\s\S]{1,900}(?=\s|$)/g) || []).map((x: string) => ({ t: t.title, h: "class/" + t.cohort_id, x }))), all = [...base, ...own];
-    let ctx = search(all, q, L1); if (!ctx.length && prev) ctx = search(all, prev + " " + q, await lib(prev + " " + q));
+    let ctx = search(all, sq, L1); if (!ctx.length && prev) ctx = search(all, prev + " " + q, await lib(prev + " " + q));
     const near = ctx.slice(0, 3).map(({ t, h }) => ({ t, h }));
     if (find) return out({ near });
     if (!ctx.length) return out({ none: true, left });
@@ -149,7 +153,7 @@ Deno.serve(async (req) => {
     if (old && Date.now() - old.at < 3600000) return out({ ...old.v, left });
     const r = await complete(key, [{ role: "system", content: RULES }, { role: "user", content: `المقتطفات:\n${text}\n\n${prev ? `السؤال السابق: ${prev}\n` : ""}السؤال: ${q}` }], ctx);
     if (r.error) return out({ error: r.error, near }, 503);
-    await db.from("hits").insert({ key: ok });
+    later(db.from("hits").insert({ key: ok }));
     const v = r.answer === "none" ? { none: true, near } : { answer: r.answer, refs: ctx.map(({ t, h }, i) => ({ n: i + 1, t, h })).filter((x) => r.answer!.includes(`[${x.n}]`)) };
     if (recent.size > 200) recent.clear(); recent.set(ck, { at: Date.now(), v });
     return out({ ...v, left: left - 1 });
