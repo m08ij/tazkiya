@@ -1,12 +1,12 @@
 // مساعد يجيب من دروس المنصة ومن النصوص التي أضافها مدرّب الدورة، لا من معلومات النموذج.
-// المفتاح سرّ على الخادم باسم OPENROUTER_API_KEY. لا تُستعمل إلا النماذج المجانية، ولا يُحفظ السؤال ولا الجواب.
+// المفتاح سرّ على الخادم باسم OPENROUTER_API_KEY، ومعه GROQ_API_KEY احتياطًا. لا تُستعمل إلا النماذج المجانية، ولا يُحفظ السؤال ولا الجواب.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const opt = { auth: { persistSession: false, autoRefreshToken: false } }, db = createClient(URL_, SERVICE, opt);
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const out = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const REFS = "https://m08ij.github.io/tazkiya/data/refs.json", DAILY = 10;
+const REFS = "https://m08ij.github.io/tazkiya/data/refs.json", GROQ = (Deno.env.get("GROQ_API_KEY") || "").trim(), DAILY = GROQ ? 15 : 10;
 
 /* اختيار النموذج: من القائمة الحية للنماذج المجانية، حسب جودة العربية ثم السرعة والثبات المقيسين هنا */
 type Model = { id: string; think: boolean };
@@ -78,21 +78,26 @@ function check(raw: string, ctx: Ref[]): string | "none" | null {
   return a.slice(0, 3000);
 }
 
+type Try = { url: string; key: string; ids: string[]; wait: number; body: Record<string, unknown> };
 async function complete(key: string, messages: unknown[], ctx: Ref[]) {
-  let busy = false; const M = await models(), fast = M.filter((m) => !m.think).slice(0, 3), deep = M.filter((m) => m.think).slice(0, 2);
-  // إن فشلت المجموعة السريعة تُجرَّب النماذج التي تفكّر قبل الجواب
-  for (const g of [fast, deep]) {
-    if (!g.length) continue; const t0 = Date.now(); let id = g[0].id;
+  let busy = false, bad = false; const M = key ? await models() : [], quick = M.filter((m) => !m.think), deep = M.filter((m) => m.think);
+  const open = (g: Model[], think = false): Try => ({ url: "https://openrouter.ai/api/v1", key, ids: g.map((m) => m.id), wait: think ? 45000 : 25000, body: { models: g.map((m) => m.id), max_tokens: think ? 3000 : 1000, reasoning: think ? { effort: "low", exclude: true } : { enabled: false }, provider: { sort: "latency", max_price: { prompt: 0, completion: 0 } } } });
+  const groq = (model: string, more: Record<string, unknown>): Try => ({ url: "https://api.groq.com/openai/v1", key: GROQ, ids: ["groq/" + model], wait: 20000, body: { model, ...more } });
+  // الأسرع أولًا، ثم Groq إن وُجد مفتاحه، ثم نماذج أخرى، ثم التي تفكّر قبل الجواب
+  const tries = [open(quick.slice(0, 3)), ...(GROQ ? [groq("qwen/qwen3.8-27b", { reasoning_effort: "none", max_completion_tokens: 1000 }), groq("openai/gpt-oss-120b", { reasoning_effort: "low", include_reasoning: false, max_completion_tokens: 1500 })] : []), open(quick.slice(3, 6)), open(deep.slice(0, 2), true)];
+  const end = Date.now() + 90000;
+  for (const g of tries) {
+    if (!g.ids.length || !g.key || Date.now() > end) continue; const t0 = Date.now(); let id = g.ids[0];
     try {
-      const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(g === fast ? 25000 : 45000), headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ models: g.map((m) => m.id), messages, temperature: 0.2, max_tokens: g === fast ? 1000 : 3000, reasoning: g === fast ? { enabled: false } : { effort: "low", exclude: true }, provider: { sort: "latency", max_price: { prompt: 0, completion: 0 } } }) });
-      if (r.status === 401 || r.status === 403) return { error: "key" };
-      if (!r.ok) { busy ||= r.status === 429; console.warn("openrouter", r.status, id); if (r.status !== 402) later(learn(id, false, 0)); continue; }
-      const j = await r.json(); id = g.find((m) => String(j.model || "").startsWith(m.id.replace(":free", "")))?.id ?? id;
+      const r = await fetch(g.url + "/chat/completions", { method: "POST", signal: AbortSignal.timeout(g.wait), headers: { Authorization: "Bearer " + g.key, "Content-Type": "application/json" }, body: JSON.stringify({ messages, temperature: 0.2, ...g.body }) });
+      if (!r.ok) { console.warn("model", r.status, id); await r.body?.cancel(); if (r.status === 401 || r.status === 403) bad = true; else { busy ||= r.status === 429; if (r.status !== 402) later(Promise.all(g.ids.map((m) => learn(m, false, 0)))); } continue; }
+      const j = await r.json(); id = g.ids.find((m) => String(j.model || "").startsWith(m.replace(":free", ""))) ?? id;
+      // من تخطّاه الموجّه كان مزدحمًا، فلا يُبدأ به في السؤال التالي
+      later(Promise.all(g.ids.slice(0, g.ids.indexOf(id)).map((m) => learn(m, false, 0))));
       const a = check(String(j.choices?.[0]?.message?.content || ""), ctx); later(learn(id, !!a, Date.now() - t0)); if (a) return { answer: a, model: id };
-    } catch (e) { console.warn("openrouter", (e as Error).name, id); later(learn(id, false, 0)); }
+    } catch (e) { console.warn("model", (e as Error).name, id); later(learn(id, false, 0)); }
   }
-  return { error: busy ? "busy" : "unsure" };
+  return { error: busy ? "busy" : bad ? "key" : "unsure" };
 }
 
 /* نص الصفحة قبل حفظه */
@@ -116,7 +121,7 @@ Deno.serve(async (req) => {
       let quota = null;
       if (key && my.role === "developer") { try { const r = await fetch("https://openrouter.ai/api/v1/key", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(8000) }); quota = r.ok ? (await r.json()).data?.free_model_daily_requests ?? {} : { bad: true }; } catch { /* تظهر لاحقًا */ } }
       if (key && !list) await models().catch(() => {}); // تجهيز القائمة قبل السؤال الأول
-      return out({ ready: !!key, left, quota, model: key && my.role === "developer" ? (await models())[0]?.id : undefined });
+      return out({ ready: !!(key || GROQ), backup: my.role === "developer" ? !!GROQ : undefined, left, quota, model: key && my.role === "developer" ? (await models())[0]?.id : undefined });
     }
     if (b.action === "pages") {
       const { data: f } = await db.from("refs").select("id,owner,org_id").eq("id", String(b.ref || "")).maybeSingle();
@@ -130,7 +135,7 @@ Deno.serve(async (req) => {
       const { error: e2 } = await db.from("refs").update({ pages: n, total, ...(scan ? { scanned: true } : {}) }).eq("id", f.id); if (e2) throw e2;
       recent.clear(); return out({ pages: n });
     }
-    if (!key && b.action !== "find") return out({ error: "not_ready" }, 503);
+    if (!key && !GROQ && b.action !== "find") return out({ error: "not_ready" }, 503);
     const q = String(b.q || "").trim().slice(0, 500), prev = String(b.prev || "").trim().slice(0, 300);
     if (q.length < 3) return out({ error: "short" }, 400);
     const find = b.action === "find";
