@@ -261,3 +261,23 @@ input:is([type=email],[type=password],[type=date],[type=time]),select{width:100%
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.top,.foot,.noprint,#toast{display:none!important}body{background:#fff}}
 .plan{list-style:none;margin:0;padding:0;display:grid;gap:4px}.plan li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:10px 14px;border-radius:12px;line-height:1.6}.plan li>span:not(.pill){grid-column:1;color:var(--mut);font-size:16px}.plan .pill{grid-column:2;grid-row:1/3}.plan .now{background:var(--soft);box-shadow:inset 4px 0 0 var(--g)}[dir=rtl] .plan .now{box-shadow:inset -4px 0 0 var(--g)}
+/* ---------- الإصدار السادس عشر: توحيد الحقول وراحة الهاتف ---------- */
+input:not([type=radio],[type=checkbox],[type=file],[type=hidden]){width:100%;border:1.5px solid var(--mut);border-radius:12px;background:var(--card);color:var(--ink);padding:12px 16px;min-height:52px}
+input:not([type=radio],[type=checkbox]):hover,select:hover,textarea:hover{border-color:var(--g)}
+input:not([type=radio],[type=checkbox]):focus,select:focus,textarea:focus{outline:3px solid color-mix(in srgb,var(--light) 70%,transparent);outline-offset:1px;border-color:var(--g)}
+::placeholder{color:var(--mut);opacity:1;font-weight:400}
+input[type=file]{width:100%;border:2px dashed var(--line);border-radius:14px;background:var(--soft);padding:10px;font-weight:400;color:var(--mut);cursor:pointer}
+input[type=file]::file-selector-button{font:700 16px/1.4 var(--body);border:0;border-radius:10px;min-height:44px;padding:8px 18px;margin-inline-end:12px;background:var(--g);color:#fff;cursor:pointer}[data-theme=dark] input[type=file]::file-selector-button{color:#0A1C24}
+select{appearance:none;padding-inline-end:44px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23738A91' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:left 16px center;cursor:pointer}
+.foot a{display:inline-flex;align-items:center;min-height:44px}.brand{min-height:44px}
+.askf textarea{overflow-y:auto;scrollbar-width:none}
+.panel>summary{font-size:19px;list-style:none;justify-content:space-between;gap:12px}.panel>summary::-webkit-details-marker{display:none}.panel>summary::after{content:"";flex:none;width:11px;height:11px;border:solid var(--g);border-width:0 3px 3px 0;transform:rotate(45deg);transition:transform .2s;margin-inline-end:6px}.panel[open]>summary::after{transform:rotate(225deg)}
+.wkbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.wkbar b{min-width:130px;text-align:center}
+@media(max-width:640px){
+  .wkbar{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}.wkbar b{min-width:0;font-size:16px;padding-inline:4px}.wkbar .btn.line{padding-inline:8px;font-size:16px}.wkbar .btn.text{grid-column:1/-1;justify-self:center}
+  .jr thead th{font-size:14px;letter-spacing:-.02em}.jr thead small{font-size:14px}
+  .road summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.road .st{grid-column:1;grid-row:2;font-size:16px}.road summary::after{grid-column:2;grid-row:1/3}
+  .todo li{position:relative;gap:4px 12px}.todo li:not(.hot,.ok){padding-block:14px}.todo li:not(.hot) .btn.line{grid-column:2;width:auto;min-height:0;padding:2px 0;justify-content:flex-start;gap:9px;box-shadow:none;color:var(--g);font-size:17px}.todo li:not(.hot) .btn.line::before{content:"";position:absolute;inset:0;border-radius:16px}.todo li:not(.hot) .btn.line::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:rotate(45deg)}.todo li:not(.hot) .btn.line:active::before{background:color-mix(in srgb,var(--g) 9%,transparent)}.todo .hot .btn{margin-top:8px}
+  .people tbody tr{display:grid!important;grid-template-columns:1fr 1fr;gap:10px 16px;padding:16px 18px}.people tbody th,.people tbody td[data-l="التقدّم"],.people tbody td[data-l="إجراء"]{grid-column:1/-1}.people tbody th,.people tbody td{padding:0!important}
+  .reff label{min-width:0}.jr .al{display:none}.people td[data-l="إجراء"]::before{display:none}.people td[data-l="إجراء"]:not(:has(a,button)){display:none}
+}
