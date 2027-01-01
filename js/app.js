@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP = window.APP = {};
+const APP = window.APP = { V: new URL(document.currentScript.src).searchParams.get('v') };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const main = $('#main'), C = window.COURSE, KEY = 'tazkiya', PASS = 3;
@@ -13,6 +13,13 @@ try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && ty
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { if (canSave) toast('المتصفح يمنع الحفظ، فلن يبقى تقدّمك بعد إغلاق الصفحة'); canSave = false; } };
 const save = () => { S.at = Date.now(); store(); APP.onSave?.(); };
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3600); }
+
+/* نوافذ المنصة بدل نوافذ المتصفح */
+const modal = (html, cls = '') => new Promise(done => {
+  const d = document.createElement('dialog'); d.className = 'dlg ' + cls; d.innerHTML = `<form method="dialog" class="stack">${html}</form>`; document.body.append(d);
+  const end = v => { d.remove(); done(v); }; d.addEventListener('close', () => end(d.returnValue)); d.addEventListener('submit', e => { const v = e.submitter?.value || ''; e.preventDefault(); d.close(v); end(v); }); d.addEventListener('click', e => { if (e.target === d) d.close(''); }); d.showModal();
+});
+const sure = async (t, yes = 'نعم، تابع') => (await modal(`<p class="dq">${esc(t)}</p><div class="row"><button class="btn" value="ok">${yes}</button><button class="btn line" value="" autofocus>إلغاء</button></div>`)) === 'ok';
 
 /* ---------- التقدّم ---------- */
 const lid = (u, i) => `${u.id}-${i + 1}`;
@@ -53,24 +60,29 @@ const block = b => {
 /* ---------- الصفحات ---------- */
 const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['cert', 'الشهادة'], ['search', 'بحث']];
 let route = 'home', first = true;
-const page = (title, lead, body) => `<section class="lead"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
+const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
 const TICON = { class: 'coach', staff: 'cert', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
 
+/* قائمة «ماذا بعد؟» المشتركة بين المتدرّب والمدرّب */
+const todo = L => { const k = L.findIndex(x => !x.done); return `<ul class="todo">${L.map((x, i) => `<li class="${x.done ? 'ok' : i === k ? 'hot' : ''}"><span class="mk" aria-hidden="true">${x.done ? '✓' : x.n ?? ''}</span><div><b>${x.t}</b>${x.d ? `<small>${x.d}</small>` : ''}</div>${x.done ? '' : x.act ? `<button class="btn${i === k ? '' : ' line'}" data-act="${x.act}"${x.v ? ` data-v="${x.v}"` : ''}>${x.b}</button>` : `<a class="btn${i === k ? '' : ' line'}" href="#${x.h}">${x.b}</a>`}</li>`).join('')}</ul>`; };
+const climb = () => { const nu = nowUnit(); return `<ol class="climb" aria-label="وحدات البرنامج">${C.map((u, i) => { const now = nu ? nu === u : i === 7; return `<li style="--i:${i + 1}" class="${full(u) ? 'done' : now ? 'now' : ''}">${i === 7 ? GATE(C.filter(full).length / 8) : ''}${now ? lamp(1) : ''}<a href="#${goUnit(u)}" aria-label="الوحدة ${u.id}: ${u.name}${full(u) ? '، مكتملة' : ''}"><b>${u.id}</b><span>${u.name}</span></a></li>`; }).join('')}</ol>`; };
+const glow = () => { const h = $('.hero'), l = $('.climb .lamp'); if (!l) return; const p = h.getBoundingClientRect(), b = l.getBoundingClientRect(); h.style.setProperty('--mx', b.left + b.width / 2 - p.left + 'px'); h.style.setProperty('--my', b.top + b.height / 2 - p.top + 'px'); };
 const star = (u, cls = '') => `<span class="star ${cls}">${ICON[u.id]}</span>`;
 const cnt = u => parts(u).filter(x => x.on).length;
 P.home = () => {
-  const nu = nowUnit(), np = nextPart(), a = all(), n = a.filter(x => x.on).length, on = started(), cu = np && C.find(u => parts(u).some(x => x.h === np.h));
+  const np = nextPart(), a = all(), n = a.filter(x => x.on).length, on = started(), cu = np && C.find(u => parts(u).some(x => x.h === np.h));
+  const me = APP.today?.();
+  if (me) return ['الرئيسية', `<section class="hero me${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>${me.h}</h1><p>${me.p}</p><div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div>${np ? `<a class="btn lit big" href="#${np.h}">${on ? 'أكمل' : 'ابدأ'}: ${np.t}</a>` : '<a class="btn lit big" href="#cert">افتح شهادتك</a>'}</div>${climb()}</div></section>
+  <section class="sec"><div class="wrap split wide"><div class="stack"><h2>${me.title}</h2>${todo(me.list)}</div><div class="stack">${me.side}${installCard()}</div></div></section>
+  <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>`, glow];
   return ['الرئيسية', `<section class="hero${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line big" href="#path">تصفّح الوحدات</a></div></div>
-  <ol class="climb" aria-label="وحدات البرنامج">${C.map((u, i) => { const now = nu ? nu === u : i === 7; return `<li style="--i:${i + 1}" class="${full(u) ? 'done' : now ? 'now' : ''}">${i === 7 ? GATE(C.filter(full).length / 8) : ''}${now ? lamp(1) : ''}<a href="#${goUnit(u)}" aria-label="الوحدة ${u.id}: ${u.name}${full(u) ? '، مكتملة' : ''}"><b>${u.id}</b><span>${u.name}</span></a></li>`; }).join('')}</ol></div></section>
+  ${climb()}</div></section>
   <div class="wrap"><div class="here">${cu ? star(cu, 'gold') + `<div><p class="mut">${on ? 'محطتك التالية' : 'محطتك الأولى'}</p><p class="big">${np.t}</p><p class="mut">الوحدة ${cu.id}: ${cu.name}</p></div>` : `<div><p class="big">أتممت كل المحطات</p></div>`}<div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div></div></div>
   <section class="sec"><div class="wrap"><div class="head"><h2>ثماني وحدات، تبدأ بك وتنتهي بالطمأنينة</h2></div><ul class="tiles">${C.map(u => `<li><a href="#${goUnit(u)}" class="c${u.id}">${star(u)}<h3>${u.id}. ${u.name}</h3><p>${u.sum}</p><span class="st">${full(u) ? 'مكتملة' : cnt(u) ? `أنجزت ${cnt(u)} من ${parts(u).length}` : `${u.lessons.length} دروس واختبار`}</span></a></li>`).join('')}</ul></div></section>
   <section class="sec"><div class="wrap"><div class="band"><div class="stack"><h2>ماذا ستفعل لو لم يرك أحد؟</h2><p>أربعة مواقف من الحياة. كل اختيار سبب، والمشهد التالي هو النتيجة. راقب ضوء القلب كيف يخفت أو يعود.</p><div class="row"><a class="btn lit big" href="#journey">ادخل الرحلة</a></div></div><div class="dim">${lamp(1)}${lamp(.5)}${lamp(.08)}</div></div></div></section>
   <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>
   <section class="sec"><div class="wrap split"><div class="stack"><h2>كيف يسير البرنامج؟</h2><ol class="how"><li><div><b>قِس نفسك أولًا</b>عشر عبارات تعرف بها أين تقف الآن. <a href="#measure">ابدأ القياس</a></div></li><li><div><b>ادرس وحدة</b>دروس قصيرة، ثم أربعة أسئلة، ثم واجب من حياتك.</div></li><li><div><b>حاسب نفسك كل ليلة</b>عشر علامات في <a href="#journal">دفتر أسبوعي</a> لا يراه غيرك.</div></li><li><div><b>قِس مرة ثانية</b>قارن النتيجتين واستلم شهادة الإتمام.</div></li></ol></div>
-  <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة ولمدرّبك إن انضممت إلى دورة. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>`, () => {
-    const h = $('.hero'), l = $('.climb .lamp'); if (!l) return; const p = h.getBoundingClientRect(), b = l.getBoundingClientRect();
-    h.style.setProperty('--mx', b.left + b.width / 2 - p.left + 'px'); h.style.setProperty('--my', b.top + b.height / 2 - p.top + 'px');
-  }];
+  <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة ولمدرّبك إن انضممت إلى دورة. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>${installCard('wrap')}`, glow];
 };
 
 const links = (u, cur) => `<ul class="links">${parts(u).map(x => `<li><a href="#${x.h}"${x.h === cur ? ' aria-current="page"' : ''}><span class="dot${x.on ? ' on' : ''}" aria-hidden="true">${x.on ? '✓' : ''}</span>${x.t}${x.on ? '<span class="vh">، مكتمل</span>' : ''}</a></li>`).join('')}</ul>`;
@@ -79,12 +91,12 @@ P.path = () => {
   return ['المسار', page('المسار', 'رُتّبت الوحدات ليبني بعضها على بعض، وكلها مفتوحة لك. اضغط الوحدة لترى دروسها.', `<div class="total"><p><b>أنجزت ${n} من ${a.length}</b></p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div><ol class="road">${C.map(u => `<li class="${full(u) ? 'full' : u === nu ? 'cur' : ''}">${star(u, full(u) ? 'gold' : '')}<details${u === nu ? ' open' : ''}><summary><span class="ttl"><h2>${u.id}. ${u.name}</h2><span class="mut">${u.sum}</span></span><span class="st">${full(u) ? 'مكتملة' : cnt(u) ? `${cnt(u)} من ${parts(u).length}` : 'لم تبدأ'}</span></summary>${links(u)}<a class="btn" href="#${goUnit(u)}">${full(u) ? 'راجع الوحدة' : cnt(u) ? 'أكمل الوحدة' : 'ابدأ الوحدة'}</a></details></li>`).join('')}</ol>`)];
 };
 const around = cur => { const a = all(), i = a.findIndex(x => x.h === cur); return [a[i - 1], a[i + 1]]; };
-const shell = (u, cur, title, meta, body) => { const ps = parts(u); return `<section class="lead c${u.id}"><div class="wrap"><div><p class="crumb"><a href="#path">المسار</a>، الوحدة ${u.id}: ${u.name}</p><h1>${title}</h1><p>${meta}</p><div class="segs" aria-hidden="true">${ps.map(x => `<i class="${x.h === cur ? 'at' : x.on ? 'on' : ''}"></i>`).join('')}</div></div>${ICON[u.id]}</div></section><div class="wrap page lesson"><article>${body}</article><aside aria-label="محتوى الوحدة"><h3>في هذه الوحدة</h3>${links(u, cur)}</aside></div>`; };
+const shell = (u, cur, title, meta, body) => { const ps = parts(u); return `<section class="lead c${u.id}"><div class="wrap"><div><p class="crumb"><a href="#path">المسار</a>، الوحدة ${u.id}: ${u.name}</p><h1>${title}</h1><p>${meta}</p><div class="segs" aria-hidden="true">${ps.map(x => `<i class="${x.h === cur ? 'at' : x.on ? 'on' : ''}"></i>`).join('')}</div></div>${ICON[u.id]}</div></section><div class="readbar" aria-hidden="true"></div><div class="wrap page lesson"><article>${body}</article><aside aria-label="محتوى الوحدة"><h3>في هذه الوحدة</h3>${links(u, cur)}</aside></div>`; };
 
 P.l = id => {
   const [a, b] = (id || '').split('-').map(Number), u = C[a - 1], l = u?.lessons[b - 1]; if (!l) return;
   const cur = 'l/' + id, [pv, nx] = around(cur), min = Math.max(2, Math.round(JSON.stringify(l.b).split(/\s+/).length / 130));
-  return [l.t, shell(u, cur, l.t, `الدرس ${b} من ${u.lessons.length}، قراءته نحو ${min} دقائق`.replace('2 دقائق', 'دقيقتين'), `${l.b.map(block).join('')}<div class="flow">${pv ? `<a class="btn line" href="#${pv.h}">السابق</a>` : '<span></span>'}<button class="btn big" data-act="done" data-id="${id}" data-next="${nx.h}">${S.done[id] ? 'التالي: ' + nx.t : 'أتممت الدرس'}</button></div>`)];
+  return [l.t, shell(u, cur, l.t, `الدرس ${b} من ${u.lessons.length}، قراءته نحو ${min} دقائق`.replace('2 دقائق', 'دقيقتين'), `<div class="fsz" role="group" aria-label="حجم الخط"><button data-act="fs" data-d="-1" aria-label="صغّر الخط">أ</button><button data-act="fs" data-d="1" aria-label="كبّر الخط">أ</button></div>${l.b.map(block).join('')}<div class="flow">${pv ? `<a class="btn line" href="#${pv.h}">السابق</a>` : '<span></span>'}<button class="btn big" data-act="done" data-id="${id}" data-next="${nx.h}">${S.done[id] ? 'التالي: ' + nx.t : 'أتممت الدرس'}</button></div>`)];
 };
 
 /* الاختبار: سؤال بعد سؤال مع شرح فوري */
@@ -148,6 +160,13 @@ P.measure = () => {
   const o = S.post, low = S.pre.indexOf(Math.min(...(o || S.pre))), lowI = (o || S.pre).indexOf(Math.min(...(o || S.pre)));
   return ['قياسي', page('قياسي', o ? `القبلي ${sum(S.pre)} من 50، والبعدي ${sum(o)} من 50.` : `نتيجتك القبلية ${sum(S.pre)} من 50. أعد القياس بعد أن تنهي الوحدات.`, `<div class="stack"><div class="note"><h3>ابدأ من هنا</h3><p>أقل عبارة عندك الآن: «${MEASURE[lowI < 0 ? low : lowI]}».</p></div><div class="panel cmp">${MEASURE.map((m, i) => `<div><span>${m}</span><div class="bars"><span>قبل</span><div class="bar pre"><i style="width:${S.pre[i] * 20}%"></i></div><b>${S.pre[i]}</b>${o ? `<span>بعد</span><div class="bar"><i style="width:${o[i] * 20}%"></i></div><b>${o[i]}</b>` : ''}</div></div>`).join('')}</div><div class="row"><button class="btn" data-act="measure" data-mode="post">${o ? 'أعد القياس البعدي' : 'ابدأ القياس البعدي'}</button><button class="btn text" data-act="measure" data-mode="pre">أعد القياس القبلي</button>${o && C.every(full) ? '<a class="btn lit" href="#cert">افتح شهادتك</a>' : ''}</div></div>`)];
 };
+
+/* التثبيت على الجوال */
+let inst = null;
+const standalone = () => matchMedia('(display-mode:standalone)').matches || navigator.standalone, ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const installCard = (cls = '') => standalone() || (!inst && !ios) ? '<div class="inst" hidden></div>' : `<div class="${cls}"><div class="panel inst"><img src="icons/192.png" width="60" height="60" alt=""><div><b>ضع المنصة على شاشة جوالك</b><small>تفتح كتطبيق، وتعمل الدروس بلا إنترنت.</small></div>${inst ? '<button class="btn line" data-act="install">ثبّت</button>' : '<button class="btn line" data-act="iosHow">كيف؟</button>'}</div></div>`;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst = e; if (/^(|#home)$/.test(location.hash) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) render(true); });
+addEventListener('appinstalled', () => { inst = null; toast('ثُبّتت المنصة على جهازك'); });
 
 /* الأدوات */
 const deck = (() => { const m = new Map(); C.forEach(u => u.lessons.forEach(l => l.b.forEach(b => { if (b[0] !== 'a' && b[0] !== 'h') return; const k = b[0] === 'a' ? `a|${b[1]}|${b[2]}` : `h|${b[2]}|${b[1].slice(0, 24)}`; if (!m.has(k)) m.set(k, { k, b, u }); }))); return [...m.values()]; })();
@@ -251,7 +270,9 @@ function render(keep) {
 const go = h => location.hash.slice(1) === h ? render() : location.hash = h;
 const dl = (url, name) => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); };
 
+const applyFs = () => document.documentElement.style.setProperty('--fs', 1 + (S.fs || 0) * .12);
 const ACT = {
+  fs(b) { S.fs = Math.max(-1, Math.min(4, (S.fs || 0) + +b.dataset.d)); store(); applyFs(); },
   done(b) { S.done[b.dataset.id] = 1; save(); go(b.dataset.next); },
   choose(b) { trip.path.push(b.dataset.to); render(); $('.trip h1').focus({ preventScroll: true }); },
   undo() { trip.path.pop(); render(); }, restart() { trip = { k: trip.k, path: trip.path.slice(0, 1) }; render(); },
@@ -260,7 +281,7 @@ const ACT = {
   measure(b) { measuring = b.dataset.mode || null; render(); },
   backup() { const u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); dl(u, `tazkiya-${dkey(new Date())}.json`); setTimeout(() => URL.revokeObjectURL(u), 5000); },
   pick() { $('#file').click(); },
-  async wipe() { const on = APP.signedIn?.(); if (!confirm(`سيُمسح تقدّمك ودفترك نهائيًا من هذا المتصفح${on ? ' ومن حسابك' : ''}. هل تتابع؟`)) return; S = blank(); store(); applyTheme(); await APP.wipeRemote?.(); toast('مُسحت بياناتك'); go('home'); },
+  async wipe() { const on = APP.signedIn?.(); if (!(await sure(`سيُمسح تقدّمك ودفترك نهائيًا من هذا المتصفح${on ? ' ومن حسابك' : ''}. هل تتابع؟`))) return; S = blank(); store(); applyTheme(); await APP.wipeRemote?.(); toast('مُسحت بياناتك'); go('home'); },
   png() { dl($('#cv').toDataURL('image/png'), 'tazkiya-certificate.png'); }
 };
 document.addEventListener('click', e => {
@@ -269,14 +290,14 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act]?.(b);
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'file' && e.target.files[0]) e.target.files[0].text().then(t => {
+  if (e.target.id === 'file' && e.target.files[0]) e.target.files[0].text().then(async t => {
     const o = JSON.parse(t); if (!o || typeof o.done !== 'object' || typeof o.quiz !== 'object' || !o.done || !o.quiz || typeof o.id !== 'string') throw 0;
-    if (!confirm('ستحلّ النسخة محلّ بياناتك الحالية. هل تتابع؟')) return;
+    if (!(await sure('ستحلّ النسخة محلّ بياناتك الحالية. هل تتابع؟'))) return;
     S = { ...blankFill(o), uid: S.uid, at: Date.now() }; store(); location.reload();
   }).catch(() => toast('هذا الملف ليس نسخة احتياطية صالحة'));
 });
 document.addEventListener('submit', e => {
-  const f = e.target, d = new FormData(f), id = f.dataset.id; e.preventDefault();
+  const f = e.target; if (f.method === 'dialog') return; const d = new FormData(f), id = f.dataset.id; e.preventDefault();
   if (FORM[f.dataset.form]) return FORM[f.dataset.form](d, f, e);
   switch (f.dataset.form) {
     case 'name': S.name = String(d.get('name')).trim(); save(); render(true); toast(S.name ? 'حُفظ الاسم' : 'حُذف الاسم'); break;
@@ -284,6 +305,8 @@ document.addEventListener('submit', e => {
     case 'measure': S[f.dataset.mode] = MEASURE.map((_, i) => +d.get('m' + i)); measuring = null; save(); render(); toast('حُفظ القياس'); break;
   }
 });
+ACT.install = async () => { const p = inst; inst = null; await p?.prompt(); render(true); };
+ACT.iosHow = () => modal('<h2>على آيفون</h2><ol class="how"><li><div><b>افتح المنصة في Safari</b></div></li><li><div><b>اضغط زر المشاركة</b>المربع الذي يخرج منه سهم.</div></li><li><div><b>اختر «إضافة إلى الشاشة الرئيسية»</b></div></li></ol><div class="row"><button class="btn">فهمت</button></div>');
 ACT.again = () => { qz = null; render(); };
 const step = () => { render(true); $('#qh')?.focus({ preventScroll: true }); };
 ACT.nownext = () => { nw.i++; step(); }; ACT.nowback = () => { nw.i = 0; step(); };
@@ -307,7 +330,8 @@ $('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; save(); app
 $('#menu').onclick = e => { const o = $('#nav').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
 $('.skip').onclick = e => { e.preventDefault(); main.focus(); };
 $('#mark').innerHTML = lamp(1);
-applyTheme(); APP.start = () => { addEventListener('hashchange', () => render()); render(); };
-Object.assign(APP, { drawNav, $, $$, esc, P, ACT, FORM, page, toast, save, store, render, go, C, KEY, PASS, LN, lid, full, passed, sum, dkey, dl, lamp, blank, blankFill, nextPart });
+applyTheme(); applyFs(); APP.start = () => { addEventListener('hashchange', () => render()); render(); };
+APP.stat = () => ({ day: dayCount(daysAgo(0)), due: due().length, on: started() });
+Object.assign(APP, { drawNav, modal, sure, todo, nowUnit, $, $$, esc, P, ACT, FORM, page, toast, save, store, render, go, C, KEY, PASS, LN, lid, full, passed, sum, dkey, dl, lamp, blank, blankFill, nextPart });
 Object.defineProperty(APP, 'S', { get: () => S, set: v => { S = v; } });
 })();
