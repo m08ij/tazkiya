@@ -61,7 +61,7 @@ const block = b => {
 const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['cert', 'الشهادة'], ['search', 'بحث']];
 let route = 'home', first = true;
 const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
-const TICON = { class: 'coach', staff: 'cert', org: 'orgs', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
+const TICON = { class: 'coach', staff: 'cert', org: 'orgs', ask: 'search', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
 
 /* قائمة «ماذا بعد؟» المشتركة بين المتدرّب والمدرّب */
 const todo = L => { const k = L.findIndex(x => !x.done); return `<ul class="todo">${L.map((x, i) => `<li class="${x.done ? 'ok' : i === k ? 'hot' : ''}"><span class="mk" aria-hidden="true">${x.done ? '✓' : x.n ?? ''}</span><div><b>${x.t}</b>${x.d ? `<small>${x.d}</small>` : ''}</div>${x.done ? '' : x.act ? `<button class="btn${i === k ? '' : ' line'}" data-act="${x.act}"${x.v ? ` data-v="${x.v}"` : ''}>${x.b}</button>` : `<a class="btn${i === k ? '' : ' line'}" href="#${x.h}">${x.b}</a>`}</li>`).join('')}</ul>`; };
@@ -96,7 +96,7 @@ const shell = (u, cur, title, meta, body) => { const ps = parts(u); return `<sec
 P.l = id => {
   const [a, b] = (id || '').split('-').map(Number), u = C[a - 1], l = u?.lessons[b - 1]; if (!l) return;
   const cur = 'l/' + id, [pv, nx] = around(cur), min = Math.max(2, Math.round(JSON.stringify(l.b).split(/\s+/).length / 130));
-  return [l.t, shell(u, cur, l.t, `الدرس ${b} من ${u.lessons.length}، قراءته نحو ${min} دقائق`.replace('2 دقائق', 'دقيقتين'), `<div class="fsz" role="group" aria-label="حجم الخط"><button data-act="fs" data-d="-1" aria-label="صغّر الخط">أ</button><button data-act="fs" data-d="1" aria-label="كبّر الخط">أ</button></div>${l.b.map(block).join('')}<div class="flow">${pv ? `<a class="btn line" href="#${pv.h}">السابق</a>` : '<span></span>'}<button class="btn big" data-act="done" data-id="${id}" data-next="${nx.h}">${S.done[id] ? 'التالي: ' + nx.t : 'أتممت الدرس'}</button></div>`)];
+  return [l.t, shell(u, cur, l.t, `الدرس ${b} من ${u.lessons.length}، قراءته نحو ${min} دقائق`.replace('2 دقائق', 'دقيقتين'), `<div class="fsz" role="group" aria-label="حجم الخط"><button data-act="fs" data-d="-1" aria-label="صغّر الخط">أ</button><button data-act="fs" data-d="1" aria-label="كبّر الخط">أ</button></div>${l.b.map(block).join('')}${APP.unitExtra?.(a) || ''}<div class="flow">${pv ? `<a class="btn line" href="#${pv.h}">السابق</a>` : '<span></span>'}<button class="btn big" data-act="done" data-id="${id}" data-next="${nx.h}">${S.done[id] ? 'التالي: ' + nx.t : 'أتممت الدرس'}</button></div>`)];
 };
 
 /* الاختبار: سؤال بعد سؤال مع شرح فوري */
@@ -181,7 +181,7 @@ function toolTiles() {
     ['measure', 'c4', 'قياسي', 'قِس نفسك قبل البرنامج وبعده، وقارن.', S.post ? 'قارن النتيجتين' : S.pre ? 'أتممت القياس القبلي' : 'لم تبدأ القياس بعد']
   ].map(([h, c, t, p, st]) => `<li><a href="#${h}" class="${c}"><span class="star">${ICON[h]}</span><h3>${t}</h3><p>${p}</p><span class="st">${st}</span></a></li>`).join('')}</ul>`;
 }
-P.tools = () => ['أدواتي', page('أدواتي', 'التغيير يحدث بين الدروس. هذه الأدوات لما تفعله كل يوم.', toolTiles())];
+P.tools = () => ['أدواتي', page('أدواتي', 'التغيير يحدث بين الدروس. هذه الأدوات لما تفعله كل يوم.', (APP.askBand?.() || '') + toolTiles())];
 
 let nw = null;
 P.now = id => {
@@ -249,7 +249,7 @@ async function drawCert() {
 P.sources = () => ['المراجع', page('المراجع ومنهج التوثيق', 'الأمانة في النقل جزء من التزكية.', `<div class="split"><section class="stack"><h2>كتب العلماء</h2><ul class="src">${SOURCES.map(s => `<li><b>${s[1]}</b><br>${s[0]}<br><span class="mut">مواضع النقل: ${s[2]}</span></li>`).join('')}</ul><p class="mut">أرقام الصفحات بحسب ترقيم المكتبة الشاملة.</p></section><div class="stack"><section class="stack"><h2>كيف وثّقنا؟</h2><p>المحتوى مبني على ملف «النفس والروح والعقل: بين تزكية النفس واتباع الهوى».</p><p>نصوص الآيات من نص مشروع تنزيل عبر واجهة alquran.cloud، وقد يُقتطع من الآية موضع الشاهد. اضغط اسم السورة تحت أي آية لتفتحها كاملة.</p><p>أحاديث البخاري ومسلم صحيحة، وما سواهما مذكور برقمه، ودرجات السنن بحسب الألباني غالبًا.</p><p>الجداول والأمثلة اليومية والمقياس والأسئلة صياغة توضيحية، وليست من كلام العلماء.</p><p>في المسائل الشرعية الخاصة يُسأل أهل العلم، وفي الأعراض النفسية يُراجع المختص.</p></section><section class="stack"><h2>أقوال مشهورة تركناها</h2><ul class="src"><li>«أعدى عدوك نفسك التي بين جنبيك»: ذكر العراقي أن في إسناده أحد الوضّاعين.</li><li>«رجعنا من الجهاد الأصغر إلى الجهاد الأكبر»: قال البيهقي إن في إسناده ضعفًا.</li><li>«الكيّس من دان نفسه»: حسّنه الترمذي وضعّفه الألباني وغيره، فلم يُبنَ عليه حكم.</li></ul></section><section class="stack"><h2>دراسات وإرشادات</h2><ul class="src"><li>لالي وزملاؤها (2010)، كيف تتكوّن العادات، كلية لندن الجامعية.</li><li>تحليل تلوي (2024)، إعادة تفسير الموقف والصلابة النفسية.</li><li>تجربة عشوائية (2023)، التنشيط السلوكي المكيّف للمسلمين.</li><li>منظمة الصحة العالمية (2022/2023)، إرشادات برامج دعم الوالدين.</li></ul></section></div></div>`)];
 
 /* ---------- التوجيه ---------- */
-const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', data: 'account', privacy: 'account' };
+const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', ask: 'tools', data: 'account', privacy: 'account' };
 const TABS = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['class', 'دورتي']];
 function drawNav(r = route) {
   const own = APP.navs?.() || {}, at = h => (TAB[r] || r) === h ? ' aria-current="page"' : '', n = h => own.badge?.[h] ? `<b class="cnt">${own.badge[h]}<span class="vh"> بانتظارك</span></b>` : '';
@@ -265,7 +265,7 @@ function render(keep) {
   document.title = `${out[0]} | منصة تزكية`; main.innerHTML = out[1]; out[2]?.(); first = false;
   if (!keep && !matchMedia('(prefers-reduced-motion:reduce)').matches) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   drawNav(r); APP.afterRender?.(); $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
-  if (!keep) { scrollTo({ top: 0, behavior: 'instant' }); main.focus({ preventScroll: true }); }
+  if (!keep) { scrollTo({ top: 0, behavior: 'instant' }); main.focus({ preventScroll: true }); APP.motion?.(main); }
 }
 const go = h => location.hash.slice(1) === h ? render() : location.hash = h;
 const dl = (url, name) => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); };

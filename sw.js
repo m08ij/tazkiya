@@ -1,6 +1,6 @@
 // يفتح المنصة فورًا ويُبقي الدروس متاحة بلا إنترنت. رقم النسخة يأتي من index.html.
 const V = new URL(location).searchParams.get('v'), SHELL = 'tz-' + V, FONTS = 'tz-fonts';
-const FILES = ['./', 'icon.svg', 'icons/192.png', 'manifest.webmanifest', ...['css/app.css', 'js/course.js', 'js/ayat.js', 'js/art.js', 'js/app.js', 'js/class.js', 'js/vendor/supabase.js'].map(f => f + '?v=' + V)];
+const FILES = ['./', 'icon.svg', 'icons/192.png', 'manifest.webmanifest', ...['css/app.css', 'js/course.js', 'js/ayat.js', 'js/art.js', 'js/app.js', 'js/extra.js', 'js/class.js', 'js/vendor/supabase.js'].map(f => f + '?v=' + V)];
 addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('tz-') && k !== SHELL && k !== FONTS).map(k => caches.delete(k)))).then(() => clients.claim())));
 const keep = (name, req, res) => { if (res.ok) { const c = res.clone(); caches.open(name).then(x => x.put(req, c)).catch(() => {}); } return res; };
