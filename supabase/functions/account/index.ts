@@ -49,7 +49,11 @@ Deno.serve(async (req) => {
       if (!okPass) return fail("password");
       // قاعة كاملة قد تسجّل من شبكة واحدة
       if (await limited("new:" + ip, 80, 60)) return fail("slow", 429);
-      const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name, join: clean(String(b.join || "")).slice(0, 20) } });
+      const join = clean(String(b.join || "")).slice(0, 20), slug = String(b.org || "").toLowerCase();
+      const c = join ? (await db.from("cohorts").select("org_id").eq("code", join).maybeSingle()).data : null;
+      const q = db.from("orgs").select("slug,open"), { data: org } = await (c ? q.eq("id", c.org_id) : q.eq("slug", /^[a-z0-9-]{2,30}$/.test(slug) ? slug : "main")).maybeSingle();
+      if (!org?.open) return fail("org_closed");
+      const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name, join, org: org.slug } });
       if (error) return fail(error.code === "email_exists" ? "exists" : error.code === "weak_password" ? "password" : "signup", 400);
       return out({ code: await setCode(data.user.id) });
     }
@@ -69,23 +73,25 @@ Deno.serve(async (req) => {
     const user = await me(req);
     if (!user) return fail("auth", 401);
     if (b.action === "newcode") return out({ code: await setCode(user.id) });
-    const { data: my } = await db.from("profiles").select("name,role").eq("id", user.id).single();
-    const staff = my?.role === "trainer" || my?.role === "developer";
+    const { data: my } = await db.from("profiles").select("name,role,super,org_id").eq("id", user.id).single();
+    const boss = my?.role === "developer" || my?.super === true, staff = boss || my?.role === "manager";
 
-    // المدرّب والمطوّر يديران حسابات المتدرّبين، والمطوّر وحده يصدر رمزًا للمدرّب. كل إجراء يُسجَّل.
+    // المسؤول يدير حسابات جهته، والمشرف العام والمطوّر كل الجهات. رمز المشرف العام يصدره المطوّر وحده. كل إجراء يُسجَّل.
     if (b.action === "staff_code" || b.action === "staff_delete") {
       if (!staff) return fail("not_staff", 403);
-      const { data: t } = await db.from("profiles").select("id,name,role,approved").eq("id", String(b.user || "")).maybeSingle();
+      const { data: t } = await db.from("profiles").select("id,name,role,approved,super,org_id").eq("id", String(b.user || "")).maybeSingle();
       const isCode = b.action === "staff_code";
-      if (!t || !(t.role === "trainee" || (isCode && t.role === "trainer" && my!.role === "developer"))) return fail("not_allowed", 403);
-      const { error } = await db.from("admin_log").insert({ admin_name: my!.name, action: isCode ? "code" : t.approved ? "delete" : "reject", target: t.name });
+      const mine = t && t.id !== user.id && (boss || t.org_id === my!.org_id);
+      const can = mine && (t.role === "trainee" || (isCode && t.role !== "developer" && (t.super ? my!.role === "developer" : t.role === "trainer" || boss)));
+      if (!can) return fail("not_allowed", 403);
+      const { error } = await db.from("admin_log").insert({ admin_name: my!.name, action: isCode ? "code" : t.approved ? "delete" : "reject", target: t.name, org_id: t.org_id });
       if (error) throw error;
       if (isCode) return out({ code: await setCode(t.id) });
       const r = await db.auth.admin.deleteUser(t.id);
       return r.error ? fail("server", 500) : out({ ok: true });
     }
     if (b.action === "delete") {
-      if (staff) return fail("staff_self");
+      if (my?.role !== "trainee") return fail("staff_self");
       const { error } = await db.auth.admin.deleteUser(user.id);
       return error ? fail("server", 500) : out({ ok: true });
     }

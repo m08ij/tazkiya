@@ -61,7 +61,7 @@ const block = b => {
 const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['cert', 'الشهادة'], ['search', 'بحث']];
 let route = 'home', first = true;
 const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
-const TICON = { class: 'coach', staff: 'cert', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
+const TICON = { class: 'coach', staff: 'cert', org: 'orgs', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
 
 /* قائمة «ماذا بعد؟» المشتركة بين المتدرّب والمدرّب */
 const todo = L => { const k = L.findIndex(x => !x.done); return `<ul class="todo">${L.map((x, i) => `<li class="${x.done ? 'ok' : i === k ? 'hot' : ''}"><span class="mk" aria-hidden="true">${x.done ? '✓' : x.n ?? ''}</span><div><b>${x.t}</b>${x.d ? `<small>${x.d}</small>` : ''}</div>${x.done ? '' : x.act ? `<button class="btn${i === k ? '' : ' line'}" data-act="${x.act}"${x.v ? ` data-v="${x.v}"` : ''}>${x.b}</button>` : `<a class="btn${i === k ? '' : ' line'}" href="#${x.h}">${x.b}</a>`}</li>`).join('')}</ul>`; };
@@ -240,7 +240,7 @@ async function drawCert() {
   const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(lamp(1).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="400" '));
   try { await im.decode(); g.drawImage(im, 720, 70, 160, 267); } catch { /* الشهادة صالحة بلا رسم */ }
   const T = (t, y, f, c, mw = 1240) => { g.font = f; g.fillStyle = c; g.fillText(t, 800, y, mw); };
-  T('شهادة إتمام', 445, '700 90px "Alexandria",Tahoma', '#F6C453'); T('تشهد منصة تزكية أن', 545, '400 36px "IBM Plex Sans Arabic",Tahoma', '#DCE9EC');
+  T('شهادة إتمام', 445, '700 90px "Alexandria",Tahoma', '#F6C453'); T(!APP.orgName?.() || APP.orgName() === 'منصة تزكية' ? 'تشهد منصة تزكية أن' : `تشهد منصة «${APP.orgName()}» أن`, 545, '400 36px "IBM Plex Sans Arabic",Tahoma', '#DCE9EC');
   T(S.cert?.name || S.name, 660, '700 78px "Alexandria",Tahoma', '#FFF4D4'); T('أتمّ البرنامج التدريبي «النفس والروح والعقل»', 755, '500 42px "Alexandria",Tahoma', '#DCE9EC');
   if (S.cert) { T(`«${S.cert.cohort}»، بإشراف ${S.cert.trainer}`, 893, '500 34px "Alexandria",Tahoma', '#F6C453'); T(`رقم التحقق: ${S.cert.code}`, 1000, '500 30px "Alexandria",Tahoma', '#FFF4D4'); }
   T(`ثماني وحدات، ${LN} درسًا، وثمانية اختبارات`, 825, '400 34px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA'); T(S.finished.split('-').reverse().map(Number).join(' / '), 950, '400 32px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA');

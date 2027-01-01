@@ -12,7 +12,7 @@ const MEK = 'tazkiya:me'; let hint = null;
 try { if (localStorage.getItem('tazkiya-auth')) hint = JSON.parse(localStorage.getItem(MEK) || 'null'); } catch { /* مخزن تالف */ }
 let mine = hint?.mine || { cohorts: [], subs: [], certs: [] };
 const me = () => user?.role ? user : hint;
-const keep = () => { if (user?.role) { hint = { id: user.id, role: user.role, approved: user.approved, mine }; try { localStorage.setItem(MEK, JSON.stringify(hint)); } catch { /* تظهر بعد الرد */ } } };
+const keep = () => { if (user?.role) { hint = { id: user.id, role: user.role, approved: user.approved, super: user.super, org: user.org, mine }; try { localStorage.setItem(MEK, JSON.stringify(hint)); } catch { /* تظهر بعد الرد */ } } };
 const seenHtml = new Map();
 const SITE = location.origin + location.pathname;
 
@@ -20,7 +20,7 @@ const MSG = {
   invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.', exists: 'هذا البريد مسجّل. ادخل بكلمة مرورك، أو استرجعها برمز الاسترجاع.', email: 'اكتب بريدًا صحيحًا، مثل name@example.com.', name: 'اكتب اسمك.',
   password: 'اختر كلمة مرور من 8 أحرف على الأقل، لا يسهل تخمينها.', weak_password: 'اختر كلمة مرور من 8 أحرف على الأقل، لا يسهل تخمينها.', same_password: 'اختر كلمة مرور غير الحالية.', code: 'البريد أو رمز الاسترجاع غير صحيح.',
   slow: 'محاولات كثيرة. انتظر ساعة ثم حاول مجددًا.', over_request_rate_limit: 'محاولات كثيرة. انتظر دقائق ثم حاول مجددًا.', bad_code: 'لا توجد دورة بهذا الرمز. تأكد منه مع مدرّبك.', own_cohort: 'هذه دورتك أنت، ولا يمكنك الانضمام إليها متدرّبًا.',
-  trainer_exists: 'يوجد مدرّب معيَّن. ألغِ تعيينه أولًا.', has_cohorts: 'عند المدرّب دورات. يحذفها أولًا قبل إلغاء تعيينه.', pending: 'حسابك بانتظار الموافقة.', staff_account: 'حسابك لإدارة المنصة، والانضمام للمتدرّبين فقط.', staff_self: 'لا يُحذف حساب المدرّب أو المطوّر من هنا.', not_allowed: 'لا تسمح صلاحيتك بهذا الإجراء.', not_staff: 'هذه الصفحة للمسؤولين فقط.',
+  has_cohorts: 'عند المدرّب دورات. يحذفها أولًا قبل إلغاء تعيينه.', other_org: 'هذه الدورة تابعة لجهة أخرى. سجّل فيها بحساب من رابطها.', slug_taken: 'هذا الرابط مستخدم لجهة أخرى. اختر غيره.', bad_slug: 'اكتب الرابط بأحرف إنجليزية صغيرة وأرقام، من حرفين إلى ثلاثين.', org_name: 'اكتب اسم الجهة.', org_closed: 'التسجيل مغلق في هذه الجهة الآن.', pending: 'حسابك بانتظار الموافقة.', staff_account: 'حسابك لإدارة المنصة، والانضمام للمتدرّبين فقط.', staff_self: 'لا يُحذف حساب المدرّب أو المسؤول من هنا.', not_allowed: 'لا تسمح صلاحيتك بهذا الإجراء.', not_staff: 'هذه الصفحة للمسؤولين فقط.',
   closed: 'أغلق المدرّب التسجيل في هذه الدورة.', full: 'اكتمل عدد هذه الدورة.', too_many_cohorts: 'وصلت إلى الحد الأعلى، وهو 30 دورة. احذف دورة قديمة أولًا.', not_finished: 'لم يكمل المتدرّب الوحدات الثماني بعد.', not_member: 'لم تعد عضوًا في هذه الدورة.', auth: 'انتهت جلستك. ادخل من جديد.'
 };
 const say = e => MSG[e?.code] || MSG[e?.message] || MSG[e?.error] || (!navigator.onLine || /fetch|network/i.test(e?.message || '') ? 'لا يوجد اتصال بالإنترنت. حاول بعد قليل.' : 'تعذّر إتمام الطلب. حاول مرة أخرى.');
@@ -62,7 +62,7 @@ const merge = (a, b) => {
 const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
 const summary = () => { const S = APP.S; return { user_id: user.id, lessons: C.reduce((n, u) => n + u.lessons.filter((_, i) => S.done[lid(u, i)]).length, 0), units: C.filter(full).length, tasks: C.filter(u => (S.task[u.id] || '').trim()).length, quiz: Object.fromEntries(C.filter(u => S.quiz[u.id]).map(u => [u.id, S.quiz[u.id].s])), pre: S.pre ? sum(S.pre) : null, post: S.post ? sum(S.post) : null }; };
 let busy = null, again = false, timer = 0;
-const badge = () => { const a = $('#acct'); if (!a) return; a.textContent = user ? (APP.S.name || 'حسابي').split(' ')[0] : 'دخول'; a.dataset.s = user ? state : ''; const l = $('#syncline'); if (l) l.textContent = syncText(); };
+const badge = () => { const a = $('#acct'); if (!a) return; const bn = $('#bname'); if (bn) bn.textContent = orgNow()?.name || 'منصة تزكية'; a.textContent = user ? (APP.S.name || 'حسابي').split(' ')[0] : 'دخول'; a.dataset.s = user ? state : ''; const l = $('#syncline'); if (l) l.textContent = syncText(); };
 const syncText = () => user?.approved === false ? 'تقدّمك محفوظ في هذا الجهاز، وسيُحفظ في حسابك بعد الموافقة عليه.' : state === 'sync' ? 'جارٍ الحفظ في حسابك…' : state === 'off' ? 'تعذّر الحفظ في حسابك الآن. تقدّمك محفوظ في هذا الجهاز، وسنعيد المحاولة.' : 'تقدّمك محفوظ في حسابك.';
 async function run(replace) {
   const uid = user.id;
@@ -95,7 +95,11 @@ APP.onSave = () => { if (user) { clearTimeout(timer); timer = setTimeout(sync, 1
 addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => { if (!user) return; if (document.hidden) { clearTimeout(timer); sync(); } else if (Date.now() - lastSync > 60000) { rev = null; sync(); loadMine(); } });
 
-const isStaff = () => me()?.role === 'trainer' || me()?.role === 'developer';
+/* المدرّب يدير دوراته. مسؤول الجهة يدير حسابات جهته أيضًا. المشرف العام والمطوّر يديران كل الجهات. */
+const isStaff = () => !!me()?.role && me().role !== 'trainee', teaches = () => /^(trainer|manager|developer)$/.test(me()?.role), boss = () => me()?.role === 'developer' || !!me()?.super, runs = () => boss() || me()?.role === 'manager';
+const ORGK = 'tazkiya:org'; let guestOrg = null; try { guestOrg = JSON.parse(localStorage.getItem(ORGK) || 'null'); } catch { /* مخزن تالف */ }
+APP.orgName = () => me()?.org?.name;
+const orgNow = () => me()?.org || (user ? null : guestOrg);
 const learning = () => me()?.role === 'trainee' && me().approved ? mine.cohorts : [];
 const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !!$('dialog[open]');
 /* جديد المدرّب: ملاحظة على واجب أو رسالة للدورة لم يفتحها المتدرّب بعد */
@@ -104,25 +108,32 @@ const newFb = s => s.reviewed_at && Date.parse(s.reviewed_at) > (APP.S.seenFb ||
 const unseen = () => learning().length ? mine.subs.filter(newFb).length + learning().filter(newNt).length : 0;
 const markSeen = c => { const S = APP.S, fb = Math.max(S.seenFb || 0, ...mine.subs.filter(s => s.reviewed_at).map(s => Date.parse(s.reviewed_at))); if (fb === (S.seenFb || 0) && !newNt(c)) return; S.seenFb = fb; S.seenNt = { ...S.seenNt, [c.id]: ntKey(c) }; save(); APP.drawNav(); };
 async function loadMe() {
-  const id = user.id, p = await ask(db.from('profiles').select('name,role,approved').eq('id', id).single()); if (user?.id !== id) return;
-  const was = user.approved; user.pname = p.name; user.role = p.role; user.approved = p.approved;
+  const id = user.id, p = await ask(db.from('profiles').select('name,role,approved,super,org:orgs(id,slug,name)').eq('id', id).single()); if (user?.id !== id) return;
+  const was = user.approved; user.pname = p.name; user.role = p.role; user.approved = p.approved; user.super = p.super; user.org = p.org;
   keep(); if (was === false && p.approved) { toast('قُبل طلبك. أهلًا بك'); rev = null; sync(); }
 }
-let teamReq = null;
-const loadTeam = () => teamReq = teamReq || getTeam().finally(() => { teamReq = null; });
-async function getTeam() { if (!isStaff()) return; [team, groups] = await Promise.all([ask(db.rpc('staff_users')), ask(db.rpc('staff_cohorts'))]); waiting = team.filter(x => !x.approved).length; APP.drawNav(); }
+const scope = () => { const [p, o] = args(); return p === 'staff' && o && o !== me()?.org?.id ? o : ''; };
+const teamReq = {};
+const loadTeam = (o = '') => teamReq[o] = teamReq[o] || getTeam(o).finally(() => { delete teamReq[o]; });
+async function getTeam(o) {
+  if (!runs()) return; const id = user.id, a = o ? { p_org: o } : {}, [t, g] = await Promise.all([ask(db.rpc('staff_users', a)), ask(db.rpc('staff_cohorts', a))]); if (user?.id !== id) return;
+  if (!o) { waiting = t.filter(x => !x.approved).length; APP.drawNav(); } if (scope() === o) { team = t; groups = g; }
+}
+let orgs = [];
+async function loadOrgs() { if (boss()) { orgs = await ask(db.rpc('org_overview')); APP.drawNav(); } }
 APP.navs = () => {
   const role = me()?.role;
   if (role === 'trainee') return { badge: { class: unseen() } };
-  if (role === 'trainer') return { badge: { staff: waiting }, nav: [['class', 'لوحة المدرّب'], ['staff', 'الحسابات والطلبات'], ['home', 'الرئيسية'], ['path', 'المنهج'], ['journey', 'المواقف'], ['tools', 'الأدوات'], ['search', 'بحث']], tabs: [['class', 'اللوحة'], ['staff', 'الحسابات'], ['path', 'المنهج'], ['journey', 'المواقف'], ['home', 'الرئيسية']] };
-  if (role === 'developer') return { badge: { staff: waiting }, nav: [['staff', 'إدارة الحسابات'], ['home', 'الرئيسية'], ['path', 'المنهج'], ['journey', 'المواقف'], ['tools', 'الأدوات'], ['cert', 'الشهادة'], ['search', 'بحث']], tabs: [['staff', 'الإدارة'], ['home', 'الرئيسية'], ['path', 'المنهج'], ['journey', 'المواقف'], ['tools', 'الأدوات']] };
+  if (!role) return;
+  const A = [boss() && ['orgs', 'الجهات', 'الجهات'], teaches() && ['class', 'لوحة المدرّب', 'اللوحة'], runs() && ['staff', 'الحسابات والطلبات', 'الحسابات'], ['path', 'المنهج', 'المنهج'], ['home', 'الرئيسية', 'الرئيسية'], ['journey', 'المواقف', 'المواقف'], ['tools', 'الأدوات', 'الأدوات']].filter(Boolean);
+  return { badge: { staff: waiting, orgs: orgs.filter(o => o.id !== me().org?.id).reduce((a, o) => a + o.pending, 0) }, nav: [...A.map(x => [x[0], x[1]]), ['search', 'بحث']], tabs: A.slice(0, 5).map(x => [x[0], x[2]]) };
 };
 async function loadMine() {
-  if (!user) return; const id = user.id; await loadMe(); if (user?.id !== id) return; loadTeam().catch(() => {});
-  const [cohorts, subs, certs] = await Promise.all([
-    ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,created_at,trainer:profiles!cohorts_owner_fkey(name),members(count)').order('created_at', { ascending: false })),
-    ask(db.from('submissions').select('cohort_id,unit,answer,status,feedback,reviewed_at').eq('user_id', id)), ask(db.from('certs').select('code,name,cohort_name,trainer_name,issued_at').eq('user_id', id).order('issued_at', { ascending: false }))]);
-  if (user?.id !== id) return; const old = JSON.stringify(mine); mine = { cohorts, subs, certs }; keep(); APP.drawNav();
+  if (!user) return; const id = user.id; await loadMe(); if (user?.id !== id) return; loadTeam().catch(() => {}); loadOrgs().catch(() => {});
+  const [cohorts, subs, certs, offers] = await Promise.all([
+    ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,listed,created_at,trainer:profiles!cohorts_owner_fkey(name),members(count)').order('created_at', { ascending: false })),
+    ask(db.from('submissions').select('cohort_id,unit,answer,status,feedback,reviewed_at').eq('user_id', id)), ask(db.from('certs').select('code,name,cohort_name,trainer_name,issued_at').eq('user_id', id).order('issued_at', { ascending: false })), user.role === 'trainee' && user.approved ? ask(db.rpc('open_cohorts')) : []]);
+  if (user?.id !== id) return; const old = JSON.stringify(mine); mine = { cohorts, subs, certs, offers }; keep(); APP.drawNav();
   if (old !== JSON.stringify(mine) && /^(|#home)$/.test(location.hash) && !typing()) render(true);
   const c = certs[0] && { code: certs[0].code, name: certs[0].name, cohort: certs[0].cohort_name, trainer: certs[0].trainer_name }; if (JSON.stringify(c) !== JSON.stringify(APP.S.cert)) { if (c) APP.S.cert = c; else delete APP.S.cert; store(); }
 }
@@ -144,7 +155,7 @@ async function leave(forget) {
   leaving = true; clearTimeout(timer); const id = user.id, theme = APP.S.theme;
   if (forget) localStorage.removeItem(slot(id)); else { await sync(); while (busy) await busy; try { localStorage.setItem(slot(id), JSON.stringify(APP.S)); } catch { /* محفوظ في الحساب */ } }
   await db.auth.signOut({ scope: 'local' }).catch(() => {});
-  localStorage.removeItem(MEK); hint = null; seenHtml.clear(); user = null; team = null; groups = []; waiting = 0; board = null; staffCode = null; mine = { cohorts: [], subs: [], certs: [] }; state = 'idle'; APP.S = { ...APP.blank(), theme }; store(); leaving = false; badge();
+  localStorage.removeItem(MEK); hint = null; seenHtml.clear(); user = null; team = null; groups = []; orgs = []; waiting = 0; board = null; staffCode = null; mine = { cohorts: [], subs: [], certs: [] }; state = 'idle'; APP.S = { ...APP.blank(), theme }; store(); leaving = false; badge();
 }
 
 /* ---------- عرض يُحمَّل من الخادم ---------- */
@@ -168,11 +179,11 @@ P.account = mode => {
   if (!user) {
     const tabs = `<div class="segtabs" role="navigation" aria-label="الحساب"><a href="#account"${!mode ? ' aria-current="page"' : ''}>دخول</a><a href="#account/new"${mode === 'new' ? ' aria-current="page"' : ''}>حساب جديد</a></div>`;
     const em = F('البريد الإلكتروني', 'email', 'email', 'dir="ltr" autocomplete="email" required maxlength="200"');
-    if (mode === 'new') return ['حساب جديد', page('اطلب حسابًا', inv ? 'سجّل من هنا، وتُضاف إلى الدورة عند الموافقة على طلبك.' : 'يراجع مدرّب المنصة طلبك، ثم يُفعَّل حسابك.', `<div class="auth">${tabs}<form class="panel stack" data-form="signup">${F('الاسم كما يظهر لمدرّبك وفي الشهادة', 'name', 'text', `maxlength="60" autocomplete="name" required value="${esc(APP.S.name)}"`)}${em}${F('كلمة المرور، 8 أحرف على الأقل', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn big">أرسل الطلب</button><p class="mut">يرى مدرّب المنصة اسمك وبريدك وملخص تقدّمك، ولا يرى دفتر المحاسبة. <a href="#privacy">ماذا نحفظ ومن يراه؟</a></p></form></div>`)];
+    if (mode === 'new') return ['حساب جديد', page(`اطلب حسابًا${guestOrg && !inv ? ` في «${esc(guestOrg.name)}»` : ''}`, inv ? 'سجّل من هنا، وتُضاف إلى الدورة عند الموافقة على طلبك.' : 'يراجع المسؤول طلبك، ثم يُفعَّل حسابك.', `<div class="auth">${tabs}<form class="panel stack" data-form="signup">${F('الاسم كما يظهر لمدرّبك وفي الشهادة', 'name', 'text', `maxlength="60" autocomplete="name" required value="${esc(APP.S.name)}"`)}${em}${F('كلمة المرور، 8 أحرف على الأقل', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn big">أرسل الطلب</button><p class="mut">يرى مسؤول الجهة اسمك وبريدك، ويرى مدرّبك ملخص تقدّمك، ولا يرى دفتر المحاسبة. <a href="#privacy">ماذا نحفظ ومن يراه؟</a></p></form></div>`)];
     if (mode === 'reset') return ['استرجاع الحساب', page('استرجع حسابك', 'استخدم رمز الاسترجاع الذي حفظته عند إنشاء الحساب.', `<div class="auth"><form class="panel stack" data-form="reset">${em}${F('رمز الاسترجاع', 'code', 'text', 'dir="ltr" autocomplete="off" required maxlength="40"')}${F('كلمة المرور الجديدة', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn big">غيّر كلمة المرور</button><p><a href="#account">عد إلى الدخول</a></p></form></div>`)];
     return ['دخول', page('ادخل إلى حسابك', lead, `<div class="auth">${tabs}<form class="panel stack" data-form="login">${em}${F('كلمة المرور', 'password', 'password', 'dir="ltr" autocomplete="current-password" required maxlength="72"')}${err}<button class="btn big">ادخل</button><p><a href="#account/reset">نسيت كلمة المرور؟</a></p></form></div>`)];
   }
-  return ['حسابي', page(esc(APP.S.name || 'حسابي'), `<bdi>${esc(user.email)}</bdi>`, `<div class="split"><div class="stack"><section class="panel stack"><h2>الحفظ</h2>${isStaff() ? `<p><span class="pill ok">${ROLE[user.role]}</span></p>` : ''}<p id="syncline" role="status">${syncText()}</p><label class="opt"><input type="checkbox" id="jsync"${APP.S.jsync ? ' checked' : ''}><span>احفظ دفتر المحاسبة في حسابي أيضًا<br><small class="mut">مغلق: يبقى الدفتر في هذا الجهاز وحده. في الحالتين لا يراه مدرّبك.</small></span></label><button class="btn" data-act="out">سجّل الخروج</button></section>
+  return ['حسابي', page(esc(APP.S.name || 'حسابي'), `<bdi>${esc(user.email)}</bdi>`, `<div class="split"><div class="stack"><section class="panel stack"><h2>الحفظ</h2>${isStaff() ? `<p><span class="pill ok">${roleOf(user)}</span> ${esc(user.org?.name || '')}</p>` : ''}<p id="syncline" role="status">${syncText()}</p><label class="opt"><input type="checkbox" id="jsync"${APP.S.jsync ? ' checked' : ''}><span>احفظ دفتر المحاسبة في حسابي أيضًا<br><small class="mut">مغلق: يبقى الدفتر في هذا الجهاز وحده. في الحالتين لا يراه مدرّبك.</small></span></label><button class="btn" data-act="out">سجّل الخروج</button></section>
   <form class="panel stack" data-form="name"><h2>الاسم</h2>${F('يظهر لمدرّبك وفي الشهادة', 'name', 'text', `maxlength="60" required value="${esc(APP.S.name)}"`)}<button class="btn line">احفظ الاسم</button></form></div>
   <div class="stack"><form class="panel stack" data-form="newpass"><h2>كلمة المرور</h2>${F('الحالية', 'old', 'password', 'dir="ltr" autocomplete="current-password" required')}${F('الجديدة، 8 أحرف على الأقل', 'password', 'password', 'dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required')}${err}<button class="btn line">غيّر كلمة المرور</button></form>
   <section class="panel stack"><h2>رمز الاسترجاع</h2><p class="mut">إذا ضاع رمزك فأصدر رمزًا جديدًا، ويبطل القديم.</p><button class="btn line" data-act="newrec">أصدر رمزًا جديدًا</button></section>
@@ -180,7 +191,7 @@ P.account = mode => {
 };
 ACT.copyrec = () => setUp(shownCode, 'نُسخ الرمز. احفظه في مكان آمن');
 ACT.saverec = () => { const u = URL.createObjectURL(new Blob([`منصة تزكية\nرمز استرجاع الحساب: ${shownCode}\nالبريد: ${user?.email || ''}\n`], { type: 'text/plain;charset=utf-8' })); dl(u, 'tazkiya-recovery.txt'); setTimeout(() => URL.revokeObjectURL(u), 5000); };
-const after = () => { const j = !isStaff() && sessionStorage.getItem('tz-join'); if (!j) sessionStorage.removeItem('tz-join'); go(user?.role === 'developer' ? 'staff' : j && user?.approved ? 'join/' + j : user?.role === 'trainee' && user.approved ? 'home' : 'class'); };
+const after = () => { const j = !isStaff() && sessionStorage.getItem('tz-join'); if (!j) sessionStorage.removeItem('tz-join'); go(j && user?.approved ? 'join/' + j : user?.role === 'trainee' && user.approved ? 'home' : 'class'); };
 ACT.recdone = () => { shownCode = null; after(); };
 ACT.newrec = async () => { if (!(await sure('سيبطل رمزك القديم. هل تتابع؟'))) return; try { shownCode = (await account({ action: 'newcode' })).code; render(); } catch (e) { toast(say(e)); } };
 ACT.out = async () => { await leave(); toast('سجّلت الخروج'); go('home'); };
@@ -192,11 +203,11 @@ const remote = fn => async (d, f) => {
   try { await fn(d, f); } catch (e) { if (er?.isConnected) { er.textContent = say(e); er.hidden = false; } else toast(say(e)); }
   finally { if (b.isConnected) { b.disabled = false; b.textContent = t; } }
 };
-const ROLE = { trainer: 'المدرّب', developer: 'المطوّر', trainee: 'متدرّب' };
+const ROLE = { trainer: 'مدرّب', manager: 'مسؤول الجهة', developer: 'المطوّر', trainee: 'متدرّب' }, roleOf = x => x.super && x.role !== 'developer' ? 'المشرف العام' : ROLE[x.role];
 const val = (d, k) => String(d.get(k) || '').trim();
 const login = async (email, password) => { const r = await ask(db.auth.signInWithPassword({ email, password })); await enter(r.user); };
 FORM.login = remote(async d => { await login(val(d, 'email'), String(d.get('password'))); toast('أهلًا ' + (APP.S.name || '')); after(); });
-FORM.signup = remote(async d => { const email = val(d, 'email'), password = String(d.get('password')), name = val(d, 'name'), r = await account({ action: 'signup', email, password, name, join: sessionStorage.getItem('tz-join') || '' }); sessionStorage.removeItem('tz-join'); APP.S.uid || (APP.S.name = name); shownCode = r.code; await login(email, password); render(); });
+FORM.signup = remote(async d => { const email = val(d, 'email'), password = String(d.get('password')), name = val(d, 'name'), r = await account({ action: 'signup', email, password, name, join: sessionStorage.getItem('tz-join') || '', org: guestOrg?.slug || '' }); sessionStorage.removeItem('tz-join'); APP.S.uid || (APP.S.name = name); shownCode = r.code; await login(email, password); render(); });
 FORM.reset = remote(async d => { const email = val(d, 'email'), password = String(d.get('password')), r = await account({ action: 'reset', email, password, code: val(d, 'code') }); shownCode = r.code; await login(email, password); render(); });
 FORM.newpass = remote(async (d, f) => { await ask(db.auth.signInWithPassword({ email: user.email, password: String(d.get('old')) })); await ask(db.auth.updateUser({ password: String(d.get('password')) })); f.reset(); toast('تغيّرت كلمة المرور'); });
 FORM.delacct = remote(async d => { await ask(db.auth.signInWithPassword({ email: user.email, password: String(d.get('password')) })); await account({ action: 'delete' }); await leave(true); toast('حُذف حسابك'); go('home'); });
@@ -208,49 +219,54 @@ const goal = c => c.goal_unit ? `هدف الدورة: ${esc(C[c.goal_unit - 1].n
 P.class = () => {
   if (!ready) return loading('دورتي'); if (!db) return offline();
   const [, id, who] = args();
-  if (!user) return ['دورتي', page('دورتي', 'تعلّم مع مدرّبك: يتابع تقدّمك، ويعلّق على واجباتك، ويعتمد شهادتك.', `<div class="split"><section class="panel stack"><h2>كيف تنضم؟</h2><ol class="how"><li><div><b>أرسل طلب حساب</b>من رابط الدورة، أو من هنا.</div></li><li><div><b>انتظر الموافقة</b>يراجع مدرّب المنصة طلبك ويفعّله.</div></li><li><div><b>ابدأ التعلّم</b>يُحفظ تقدّمك على كل أجهزتك.</div></li></ol><div class="row"><a class="btn big" href="#account/new">اطلب حسابًا</a><a class="btn line big" href="#account">عندي حساب</a></div></section><section class="stack"><h2>ماذا يضيف الحساب؟</h2><ul class="ticks"><li>تكمل من أي جهاز</li><li>تسلّم الواجب ويصلك تعليق مدرّبك</li><li>شهادة برقم يمكن التحقق منه</li></ul><p class="mut">الدروس والأدوات مفتوحة لك من الآن بلا حساب.</p></section></div>`)];
+  if (!user) return ['دورتي', page('دورتي', 'تعلّم مع مدرّبك: يتابع تقدّمك، ويعلّق على واجباتك، ويعتمد شهادتك.', `<div class="split"><section class="panel stack"><h2>كيف تنضم؟</h2><ol class="how"><li><div><b>أرسل طلب حساب</b>من رابط الدورة، أو من هنا.</div></li><li><div><b>انتظر الموافقة</b>يراجع المسؤول طلبك ويفعّله.</div></li><li><div><b>ابدأ التعلّم</b>يُحفظ تقدّمك على كل أجهزتك.</div></li></ol><div class="row"><a class="btn big" href="#account/new">اطلب حسابًا</a><a class="btn line big" href="#account">عندي حساب</a></div></section><section class="stack"><h2>ماذا يضيف الحساب؟</h2><ul class="ticks"><li>تكمل من أي جهاز</li><li>تسلّم الواجب ويصلك تعليق مدرّبك</li><li>شهادة برقم يمكن التحقق منه</li></ul><p class="mut">الدروس والأدوات مفتوحة لك من الآن بلا حساب.</p></section></div>`)];
   if (user.approved === false) return pendingPage();
-  if (user.role === 'developer') return P.staff();
   if (id && who) return traineeView(id, who); if (id) return cohortView(id);
   if (user.role === 'trainee' && learning().length === 1) return cohortView(learning()[0].id);
-  if (user.role === 'trainer') return live('لوحة المدرّب', 'لوحة المدرّب', 'ما ينتظرك اليوم، ثم دوراتك.', async () => {
+  if (teaches()) return live('لوحة المدرّب', 'لوحة المدرّب', 'ما ينتظرك اليوم، ثم دوراتك.', async () => {
     const [, subs, ms] = await Promise.all([loadMine(), ask(db.from('submissions').select('cohort_id').eq('status', 'sent')), ask(db.from('members').select('cohort_id,' + TRAIN).limit(1000)), loadTeam()]);
     const L = mine.cohorts.map(c => { const rows = ms.filter(m => m.cohort_id === c.id).map(row); return { c, rows, w: subs.filter(s => s.cohort_id === c.id).length, q: rows.filter(quiet).length, avg: rows.length ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / rows.length) : 0, late: !c.goal_unit || (c.goal_date && c.goal_date < dkey(new Date())) }; });
-    const no = loners(), nv = never(), q = L.find(x => x.q), g = L.find(x => x.rows.length && x.late), w = L.find(x => x.w), all = L.flatMap(x => x.rows);
+    const mg = runs(), no = mg ? loners() : [], nv = mg ? never() : [], hid = L.find(x => x.c.open && !x.c.listed), q = L.find(x => x.q), g = L.find(x => x.rows.length && x.late), w = L.find(x => x.w), all = L.flatMap(x => x.rows);
     const list = [
       !L.length && { t: 'أنشئ دورتك الأولى', d: 'تحتاجها لتتابع متدرّبيك وتراجع واجباتهم.', act: 'focusnew', b: 'اكتب اسمها' },
-      waiting && { n: waiting, t: 'طلبات تسجيل تنتظر موافقتك', h: 'staff', b: 'راجع الطلبات' },
+      mg && waiting && { n: waiting, t: 'طلبات تسجيل تنتظر موافقتك', h: 'staff', b: 'راجع الطلبات' },
       no.length && L.length && { n: no.length, t: 'متدرّبون بلا دورة', d: 'لا ترى تقدّمهم ولا يسلّمون لك واجبًا حتى تضيفهم.', ...(L.length === 1 ? { act: 'addall', v: L[0].c.id, b: 'أضفهم إلى الدورة' } : { act: 'golist', v: 'nocoh', b: 'اختر دوراتهم' }) },
       w && { n: subs.length, t: 'واجبات تنتظر مراجعتك', h: 'class/' + w.c.id, b: 'راجع الواجبات' },
       nv.length && { n: nv.length, t: 'لم يفتحوا المنصة بعد قبولهم', d: 'لا يصلهم إشعار بالقبول. أرسل لهم رسالة.', act: 'golist', v: 'never', b: 'اعرض الأسماء' },
       q && { n: q.q, t: `توقّفوا في «${esc(q.c.name)}»`, d: 'لا نشاط منذ أسبوع، أو لم يبدؤوا منذ ثلاثة أيام.', h: 'class/' + q.c.id, b: 'اعرضهم' },
-      g && { t: `حدّد هدف الأسبوع في «${esc(g.c.name)}»`, d: 'يظهر لكل متدرّب في صفحته الأولى.', h: 'class/' + g.c.id, b: 'حدّد الهدف' }
+      g && { t: `حدّد هدف الأسبوع في «${esc(g.c.name)}»`, d: 'يظهر لكل متدرّب في صفحته الأولى.', h: 'class/' + g.c.id, b: 'حدّد الهدف' },
+      hid && { t: `«${esc(hid.c.name)}» لا تظهر للمشتركين`, d: 'اعرضها ليجدها كل مشترك داخل المنصة وينضم بضغطة.', act: 'listc', v: hid.c.id, b: 'اعرضها لهم' }
     ].filter(Boolean);
     return `<div class="nums"><div><b>${new Set(all.map(r => r.id)).size}</b>متدرّبون في الدورات</div><div><b>${all.filter(r => r.idle !== null && r.idle < 7).length}</b>نشطوا هذا الأسبوع</div><div><b>${all.filter(r => r.les).length}</b>بدؤوا الدروس</div><div><b>${all.filter(r => r.units === 8).length}</b>أتمّوا البرنامج</div></div>
     <h2>${list.length ? 'ينتظرك اليوم' : 'لا شيء ينتظرك اليوم'}</h2>${list.length ? todo(list) : '<p class="mut">راجعت كل الطلبات والواجبات.</p>'}
     ${L.length ? `<h2>الدورات</h2><ul class="tiles">${L.map(x => `<li><a href="#class/${x.c.id}" class="c${x.w ? 3 : 1}"><h3>${esc(x.c.name)}</h3><p>${people(x.rows.length)}${goal(x.c) ? `<br>${goal(x.c)}` : ''}</p><div class="bar" role="img" aria-label="متوسط التقدّم ${x.avg}%"><i style="width:${x.avg}%"></i></div><span class="st">${x.w ? `واجبات تنتظرك: ${x.w}` : `متوسط التقدّم ${x.avg}%`}</span></a></li>`).join('')}</ul>` : ''}
-    <details class="panel"${L.length ? '' : ' open'} id="newc"><summary><b>${L.length ? 'أنشئ دورة أخرى' : 'أنشئ دورتك الأولى'}</b></summary><form class="stack" data-form="newcohort" style="max-width:620px">${F('اسم الدورة', 'name', 'text', 'maxlength="80" minlength="2" required placeholder="مثال: دورة رمضان"')}${err}<button class="btn">أنشئ الدورة</button></form></details>`;
+    <details class="panel"${L.length ? '' : ' open'} id="newc"><summary><b>${L.length ? 'أنشئ دورة أخرى' : 'أنشئ دورتك الأولى'}</b></summary><form class="stack" data-form="newcohort" style="max-width:620px">${F('اسم الدورة', 'name', 'text', 'maxlength="80" minlength="2" required placeholder="مثال: دورة رمضان"')}<label class="f">وصف قصير يراه المشتركون<textarea name="about" maxlength="300" class="short"></textarea></label><label class="opt"><input type="checkbox" name="listed" checked><span>اعرضها لمشتركي المنصة<br><small class="mut">ينضم إليها أي مشترك مقبول دون رمز.</small></span></label>${err}<button class="btn">أنشئ الدورة</button></form></details>`;
   });
   return live('دورتي', 'دورتي', 'رسائل مدرّبك وواجباتك وملاحظاته.', async () => {
     await loadMine(); if (user.approved === false) { render(true); return ''; }
-    return `${learning().length ? `<ul class="tiles">${learning().map(c => `<li><a href="#class/${c.id}" class="c2"><h3>${esc(c.name)}</h3><p>المدرّب: ${esc(c.trainer?.name)}${goal(c) ? `<br>${goal(c)}` : ''}</p><span class="st">افتح الدورة</span></a></li>`).join('')}</ul>` : '<div class="note"><h3>حسابك مفعّل</h3><p>لم يضفك المدرّب إلى دورة بعد. أخبره، أو اكتب رمز الدورة إن كان عندك. ابدأ الدروس الآن، فتقدّمك محفوظ وسيظهر له حين تنضم.</p><p><a class="btn" href="#home">اذهب إلى دروسك</a></p></div>'}<div style="max-width:620px">${joinForm()}</div>`;
+    return `${learning().length ? `<ul class="tiles">${learning().map(c => `<li><a href="#class/${c.id}" class="c2"><h3>${esc(c.name)}</h3><p>المدرّب: ${esc(c.trainer?.name)}${goal(c) ? `<br>${goal(c)}` : ''}</p><span class="st">افتح الدورة</span></a></li>`).join('')}</ul>` : offers() ? '' : '<div class="note"><h3>حسابك مفعّل</h3><p>لا توجد دورة معروضة الآن. أخبر مدرّبك ليضيفك، أو اكتب رمز الدورة إن كان عندك. ابدأ الدروس الآن، فتقدّمك محفوظ وسيظهر له حين تنضم.</p><p><a class="btn" href="#home">اذهب إلى دروسك</a></p></div>'}${offers()}<div style="max-width:620px">${joinForm()}</div>`;
   });
 };
-const pendingPage = () => ['بانتظار الموافقة', page('وصل طلبك', 'يراجعه مدرّب المنصة، ثم يُفعَّل حسابك.', `<div class="cheer">${lamp(.45)}<div><h2>بانتظار الموافقة</h2><p>اترك هذه الصفحة مفتوحة، فستتغيّر وحدها حين يُقبل طلبك. وإن أغلقتها فعُد لاحقًا، إذ لا تصلك رسالة بريد.</p></div></div><div class="row" style="margin-top:24px"><button class="btn big" data-act="recheck">تحقّق الآن</button><a class="btn line big" href="#path">ابدأ الدروس أثناء الانتظار</a></div>`)];
+/* الدورات المعروضة لمشتركي الجهة */
+const SEES = '<div class="note"><h3>سيرى مدرّبك</h3><p>اسمك، وعدد دروسك، ونتائج اختباراتك، ومجموع قياسك قبل البرنامج وبعده، وآخر يوم نشطت فيه، والواجب الذي تسلّمه بنفسك.</p><h3>لن يرى</h3><p>دفتر المحاسبة، وإجاباتك التي لم تسلّمها، واختياراتك في المواقف، وتفاصيل القياس.</p></div>';
+const offers = () => (mine.offers || []).length && me()?.role === 'trainee' ? `<h2>دورات مفتوحة لك</h2><ul class="offers">${mine.offers.map(o => `<li class="panel"><h3>${esc(o.name)}</h3><p class="mut">المدرّب: ${esc(o.trainer)}، ${people(o.members)}</p>${o.about ? `<p class="pre">${esc(o.about)}</p>` : ''}<button class="btn" data-act="joinopen" data-c="${o.id}">انضم إلى الدورة</button></li>`).join('')}</ul>` : '';
+ACT.joinopen = async b => { const o = mine.offers.find(x => x.id === b.dataset.c); if (await modal(`<h2>تنضم إلى «${esc(o.name)}»؟</h2>${SEES}<div class="row"><button class="btn" value="ok">انضم</button><button class="btn line" value="">إلغاء</button></div>`, 'wide') !== 'ok') return; b.disabled = true; try { await ask(db.rpc('join_open', { p_cohort: o.id })); await loadMine(); toast('انضممت إلى الدورة'); go('class/' + o.id); } catch (e) { toast(say(e)); if (b.isConnected) b.disabled = false; } };
+ACT.listc = async b => { b.disabled = true; try { await ask(db.from('cohorts').update({ listed: true }).eq('id', b.dataset.v)); toast('صارت الدورة ظاهرة للمشتركين'); render(true); } catch (e) { toast(say(e)); b.disabled = false; } };
+const pendingPage = () => ['بانتظار الموافقة', page('وصل طلبك', 'يراجعه المسؤول، ثم يُفعَّل حسابك.', `<div class="cheer">${lamp(.45)}<div><h2>بانتظار الموافقة</h2><p>اترك هذه الصفحة مفتوحة، فستتغيّر وحدها حين يُقبل طلبك. وإن أغلقتها فعُد لاحقًا، إذ لا تصلك رسالة بريد.</p></div></div><div class="row" style="margin-top:24px"><button class="btn big" data-act="recheck">تحقّق الآن</button><a class="btn line big" href="#path">ابدأ الدروس أثناء الانتظار</a></div>`)];
 setInterval(async () => { if (user?.approved !== false || document.hidden || !/^(|#home|#class|#join.*)$/.test(location.hash)) return; try { await loadMe(); if (user?.approved) { await loadMine(); if (!typing()) { if (/^#(class|join)/.test(location.hash)) go('home'); else render(true); } } } catch { /* نحاول لاحقًا */ } }, 20000);
 ACT.recheck = async b => { b.disabled = true; try { await loadMine(); if (user.approved) return go('home'); toast('ما زال طلبك قيد المراجعة'); } catch (e) { toast(say(e)); } b.disabled = false; };
-FORM.newcohort = remote(async d => { const r = await ask(db.from('cohorts').insert({ name: val(d, 'name') }).select('id').single()); await loadMine(); toast('أُنشئت الدورة'); go('class/' + r.id); });
+FORM.newcohort = remote(async d => { const r = await ask(db.from('cohorts').insert({ name: val(d, 'name'), about: val(d, 'about'), listed: !!d.get('listed') }).select('id').single()); await loadMine(); toast('أُنشئت الدورة'); go('class/' + r.id); });
 
 P.join = code => {
-  if (!ready) return loading('انضمام'); if (!db) return offline(); if (!code) return ['انضمام', page('انضمام إلى دورة', '', `<div style="max-width:620px">${joinForm()}</div>`)];
-  if (user?.approved === false) return pendingPage();
+  if (!ready) return loading('انضمام'); if (!db) return offline(); if (user?.approved === false) return pendingPage();
+  if (!code) return user ? live('انضمام', 'انضمام إلى دورة', '', async () => { await loadMine(); return `${offers()}<div style="max-width:620px">${joinForm()}</div>`; }) : ['انضمام', page('انضمام إلى دورة', '', `<div style="max-width:620px">${joinForm()}</div>`)];
   return live('انضمام إلى دورة', 'انضمام إلى دورة', '', async () => {
     const c = (await ask(db.rpc('peek_cohort', { p_code: code })))[0]; if (!c) { sessionStorage.removeItem('tz-join'); return `<div class="res bad"><p>${MSG.bad_code}</p></div>${joinForm()}`; }
     if (!user) sessionStorage.setItem('tz-join', code);
-    return `<div class="panel stack" style="max-width:720px"><h2>${esc(c.name)}</h2><p>المدرّب: <b>${esc(c.trainer)}</b></p>${isStaff() ? `<p>${MSG.staff_account}</p>` : !c.open ? `<p>${MSG.closed}</p>` : `<div class="note"><h3>سيرى مدرّبك</h3><p>اسمك، وعدد دروسك، ونتائج اختباراتك، ومجموع قياسك قبل البرنامج وبعده، وآخر يوم نشطت فيه، والواجب الذي تسلّمه بنفسك.</p><h3>لن يرى</h3><p>دفتر المحاسبة، وإجاباتك التي لم تسلّمها، واختياراتك في المواقف، وتفاصيل القياس.</p></div><div class="row">${user ? `<button class="btn big" data-act="dojoin" data-c="${esc(code)}">انضم إلى الدورة</button>` : '<a class="btn big" href="#account/new">اطلب الانضمام</a><a class="btn line big" href="#account">عندي حساب</a>'}</div>`}</div>`;
+    return `<div class="panel stack" style="max-width:720px"><h2>${esc(c.name)}</h2><p>المدرّب: <b>${esc(c.trainer)}</b></p>${isStaff() ? `<p>${MSG.staff_account}</p>` : !c.open ? `<p>${MSG.closed}</p>` : `${SEES}<div class="row">${user ? `<button class="btn big" data-act="dojoin" data-c="${esc(code)}">انضم إلى الدورة</button>` : '<a class="btn big" href="#account/new">اطلب الانضمام</a><a class="btn line big" href="#account">عندي حساب</a>'}</div>`}</div>`;
   });
 };
-ACT.dojoin = async b => { b.disabled = true; try { const id = await ask(db.rpc('join_cohort', { p_code: b.dataset.c })); sessionStorage.removeItem('tz-join'); await loadMine(); toast('انضممت إلى الدورة'); go('class/' + id); } catch (e) { if (['staff_account', 'closed', 'full'].includes(e.message)) sessionStorage.removeItem('tz-join'); toast(say(e)); b.disabled = false; } };
+ACT.dojoin = async b => { b.disabled = true; try { const id = await ask(db.rpc('join_cohort', { p_code: b.dataset.c })); sessionStorage.removeItem('tz-join'); await loadMine(); toast('انضممت إلى الدورة'); go('class/' + id); } catch (e) { if (['staff_account', 'closed', 'full', 'other_org'].includes(e.message)) sessionStorage.removeItem('tz-join'); toast(say(e)); b.disabled = false; } };
 
 const ST = { sent: 'بانتظار المراجعة', redo: 'أعد المحاولة', ok: 'مقبول' };
 const pill = s => `<span class="pill ${s}">${ST[s]}</span>`;
@@ -263,7 +279,7 @@ const quiet = r => r.units < 8 && (r.idle === null ? (Date.now() - new Date(r.jo
 
 function cohortView(id) {
   return live('الدورة', 'الدورة', '', async box => {
-    const c = await ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,trainer:profiles!cohorts_owner_fkey(name)').eq('id', id).maybeSingle());
+    const c = await ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,listed,about,trainer:profiles!cohorts_owner_fkey(name)').eq('id', id).maybeSingle());
     if (!c) return '<div class="res bad stack"><p>هذه الدورة غير موجودة، أو لم تعد عضوًا فيها.</p><div class="row"><a class="btn" href="#class">عد إلى الدورات</a></div></div>';
     const h = $('.lead h1'); if (h && box.isConnected) h.textContent = c.name; document.title = `${c.name} | منصة تزكية`;
     if (c.owner !== user.id) { await loadMine(); return learner(c); }
@@ -296,11 +312,12 @@ const dash = () => {
   if (filter === 'wait' && !wait.length) filter = 'all';
   const invite = `<section class="panel stack invite"><h2>ادعُ متدرّبيك</h2><p class="mut">أرسل الرابط. من يسجّل منه يصلك طلبه، وبعد موافقتك يُضاف إلى هذه الدورة مباشرة.</p><output class="bigcode" dir="ltr">${c.code}</output><div class="row"><button class="btn" data-act="invcopy">انسخ رابط الدعوة</button><button class="btn line" data-act="invshare">أرسل دعوة</button></div></section>`;
   const manage = `<form class="panel stack" data-form="cohort"><h2>رسالة الدورة وهدفها</h2><label class="f">رسالة تظهر لكل المتدرّبين<textarea name="notice" maxlength="1000" class="short">${esc(c.notice)}</textarea></label><div class="two"><label class="f">الهدف القادم<select name="unit"><option value="">بلا هدف</option>${C.map(u => `<option value="${u.id}"${u.id === c.goal_unit ? ' selected' : ''}>${u.id}. ${u.name}</option>`).join('')}</select></label>${F('حتى تاريخ', 'date', 'date', `value="${esc(c.goal_date || '')}"`)}</div>${err}<div class="row"><button class="btn">احفظ الرسالة والهدف</button>${(c.goal_unit || 0) < 8 ? `<button type="button" class="btn line" data-act="nextgoal">${c.goal_unit ? 'الوحدة التالية' : 'الوحدة الأولى'} خلال أسبوع</button>` : ''}</div></form>`;
+  const show = `<form class="panel stack" data-form="show"><h2>عرضها داخل المنصة</h2><label class="opt"><input type="checkbox" name="listed"${c.listed ? ' checked' : ''}><span>اعرضها لمشتركي المنصة<br><small class="mut">ينضم إليها أي مشترك مقبول دون رمز.</small></span></label><label class="f">وصف قصير يراه المشتركون<textarea name="about" maxlength="300" class="short">${esc(c.about)}</textarea></label>${c.open ? '' : '<p class="mut">التسجيل مغلق، فلا تظهر الدورة حتى تفتحه من إعدادات الدورة.</p>'}${err}<button class="btn">احفظ العرض</button></form>`;
   return `${n ? `<div class="nums"><div><b>${n}</b>المتدرّبون</div><div><b>${rows.filter(r => r.idle !== null && r.idle < 7).length}</b>نشطوا هذا الأسبوع</div><div><b>${avg}%</b>متوسط التقدّم</div><div><b>${wait.length}</b>واجبات تنتظرك</div></div>` : ''}
   ${!n ? invite : ''}
   ${wait.length ? `<h2>واجبات تنتظر مراجعتك</h2>${wait.slice(0, 10).map(s => review(s, nm(s.user_id))).join('')}${wait.length > 10 ? `<p class="mut">تظهر أقدم عشرة. يظهر الباقي بعد مراجعتها.</p>` : ''}` : ''}
   ${n ? `<div class="head2"><h2>المتدرّبون</h2><div class="row"><button class="btn line" data-act="groupmsg">جهّز رسالة للمجموعة</button><button class="btn text" data-act="csv">نزّل جدول Excel</button></div></div><div class="chips" role="group" aria-label="تصفية">${Object.entries(FILTERS).map(([k, f]) => `<button data-act="filt" data-f="${k}" aria-pressed="${filter === k}">${f[0]} (${rows.filter(f[1]).length})</button>`).join('')}</div><div id="tb">${table()}</div>${insight(rows)}` : ''}
-  <div class="split">${n ? invite : ''}${manage}</div>
+  <div class="split"><div class="stack">${show}${n ? invite : ''}</div>${manage}</div>
   <details class="panel"><summary><b>إعدادات الدورة</b></summary><div class="stack"><form class="stack" data-form="rename">${F('اسم الدورة', 'name', 'text', `maxlength="80" minlength="2" required value="${esc(c.name)}"`)}${err}<button class="btn line">احفظ الاسم</button></form><p>${c.open ? 'التسجيل مفتوح لكل من عنده الرمز.' : 'التسجيل مغلق، ولن ينضم أحد جديد.'}</p><div class="row"><button class="btn line" data-act="openc">${c.open ? 'أغلق التسجيل' : 'افتح التسجيل'}</button><button class="btn danger" data-act="delc">احذف الدورة</button></div></div></details>`;
 };
 const review = (s, name) => `<form class="panel stack rev" data-form="review" data-u="${s.user_id}" data-n="${s.unit}"><p><b>${esc(name)}</b>، ${C[s.unit - 1].name} ${pill(s.status)} <span class="mut">${when(s.sent_at)}</span></p><p class="mut">${C[s.unit - 1].task}</p><blockquote class="ansq pre">${esc(s.answer)}</blockquote><label class="f">ملاحظتك للمتدرّب<textarea name="feedback" maxlength="2000" class="short">${esc(s.feedback)}</textarea></label>${err}<div class="row"><button class="btn" name="st" value="ok">اقبل الواجب</button><button class="btn line" name="st" value="redo">اطلب إعادة المحاولة</button></div></form>`;
@@ -313,6 +330,7 @@ FORM.review = async (d, f, e) => {
 };
 const upd = async (o, msg) => { await ask(db.from('cohorts').update(o).eq('id', board.c.id)); toast(msg); render(true); };
 FORM.cohort = remote(d => upd({ notice: val(d, 'notice'), goal_unit: +d.get('unit') || null, goal_date: d.get('unit') && d.get('date') || null }, 'حُفظت الرسالة والهدف'));
+FORM.show = remote(d => upd({ listed: !!d.get('listed'), about: val(d, 'about') }, d.get('listed') ? 'الدورة ظاهرة للمشتركين' : 'حُفظ. الدورة غير ظاهرة للمشتركين'));
 FORM.rename = remote(d => upd({ name: val(d, 'name') }, 'حُفظ الاسم'));
 ACT.nextgoal = () => { const d = new Date(); d.setDate(d.getDate() + 7); upd({ goal_unit: (board.c.goal_unit || 0) + 1, goal_date: dkey(d) }, 'حُدّد هدف الأسبوع').catch(e => toast(say(e))); };
 ACT.groupmsg = () => { const c = board.c, u = c.goal_unit && C[c.goal_unit - 1]; tell('رسالة للمجموعة', `السلام عليكم،\n${u ? `هدفنا في «${c.name}» إتمام وحدة «${u.name}»${c.goal_date ? ` حتى ${date(c.goal_date + 'T12:00')}` : ''}.` : `نذكّركم بدروس «${c.name}».`}\nيكفي درس واحد في اليوم، وهو دقائق قليلة:\n${SITE}`); };
@@ -344,47 +362,91 @@ ACT.certify = async b => { b.disabled = true; try { await ask(db.rpc('issue_cert
 ACT.uncert = async b => { if (!(await sure('لن يعود رقم التحقق صالحًا. هل تسحب الاعتماد؟'))) return; try { await ask(db.from('certs').delete().eq('code', b.dataset.c)); toast('سُحب الاعتماد'); render(true); } catch (e) { toast(say(e)); } };
 ACT.kick = async b => { if (!(await sure('تُحذف واجباته في هذه الدورة، ويبقى تقدّمه في حسابه. هل تزيله؟'))) return; try { await ask(db.from('members').delete().eq('cohort_id', b.dataset.c).eq('user_id', b.dataset.u)); toast('أُزيل المتدرّب'); go('class/' + b.dataset.c); } catch (e) { toast(say(e)); } };
 
-/* ---------- إدارة الحسابات: المدرّب والمطوّر ---------- */
+/* ---------- إدارة حسابات الجهة ---------- */
 let staffCode = null, uq = '', uf = 'all';
 const trainees = () => (team || []).filter(x => x.approved && x.role === 'trainee');
 const loners = () => trainees().filter(x => !x.cohorts), never = () => trainees().filter(x => !x.active_at);
-const UF = { all: ['الكل', () => true], nocoh: ['بلا دورة', x => x.role === 'trainee' && !x.cohorts], never: ['لم يعودوا بعد القبول', x => x.role === 'trainee' && !x.active_at] };
+const UF = { all: ['الكل', () => true], nocoh: ['بلا دورة', x => x.role === 'trainee' && !x.cohorts], never: ['لم يعودوا بعد القبول', x => x.role === 'trainee' && !x.active_at], staff: ['المدرّبون', x => x.role !== 'trainee'] };
 const pick = (id, v) => `<label class="pick"><span class="vh">الدورة</span><select id="${id}">${groups.map(g => `<option value="${g.id}"${g.id === v ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}<option value=""${v ? '' : ' selected'}>بلا دورة الآن</option></select></label>`;
 const defGroup = x => x?.wants_id || (groups.length === 1 ? groups[0].id : '');
-const LOGT = { approve: 'وافق على حساب', reject: 'رفض طلب', delete: 'حذف حساب', add: 'أضاف', code: 'أصدر رمز دخول جديدًا لـ', trainer: 'عيّن مدرّبًا:', untrainer: 'ألغى تعيين المدرّب' };
+const LOGT = { approve: 'وافق على حساب', reject: 'رفض طلب', delete: 'حذف حساب', add: 'أضاف', code: 'أصدر رمز دخول جديدًا لـ', trainer: 'عيّن مدرّبًا:', untrainer: 'ألغى تعيين المدرّب', role_trainer: 'عيّن مدرّبًا:', role_manager: 'عيّن مسؤولًا للجهة:', role_trainee: 'أعاد إلى متدرّب:', org: 'أنشأ جهة', org_edit: 'عدّل جهة' };
+// من أستطيع تغيير دوره أو إصدار رمز له
+const mayRole = x => x.id !== user.id && x.role !== 'developer' && !x.super && (x.role !== 'manager' || boss());
+const mayCode = x => x.id !== user.id && x.role !== 'developer' && (x.super ? user.role === 'developer' : x.role !== 'manager' || boss());
 const nrm = t => String(t).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 const userRows = () => {
   const L = team.filter(x => x.approved && UF[uf][1](x) && (!uq || nrm(x.name + ' ' + x.email).includes(nrm(uq))));
-  return L.length ? `<div class="tbl st people"><table><thead><tr><th scope="col">الاسم</th><th scope="col">الدور</th><th scope="col">الدورات</th><th scope="col">آخر دخول</th><th scope="col">إجراء</th></tr></thead><tbody>${L.map(x => { const code = x.role === 'trainee' || (x.role === 'trainer' && user.role === 'developer'); return `<tr><th scope="row"><span class="who">${av(x.name)}<span>${esc(x.name)}<small class="em"><bdi>${esc(x.email)}</bdi></small></span></span></th><td data-l="الدور"><span class="pill${x.role === 'trainee' ? '' : ' ok'}">${ROLE[x.role]}</span></td><td data-l="الدورات">${x.role === 'trainee' ? esc(x.cohorts || 'لم ينضم بعد') : ''}</td><td data-l="آخر دخول">${x.role === 'trainee' && !x.active_at ? 'لم يعد بعد القبول' : x.seen_at ? when(x.seen_at) : 'لم يدخل'}</td><td data-l="إجراء">${x.role === 'trainee' && !x.cohorts && groups.length ? `<button class="btn text" data-act="uadd" data-u="${x.id}">أضفه إلى دورة</button>` : ''}${x.role === 'trainee' && !x.active_at ? `<button class="btn text" data-act="utell" data-u="${x.id}">أخبره بالقبول</button>` : ''}${code ? `<button class="btn text" data-act="ucode" data-u="${x.id}">نسي كلمة المرور</button>` : ''}${user.role === 'developer' && x.role === 'trainee' && !team.some(z => z.role === 'trainer') ? `<button class="btn text" data-act="utr" data-u="${x.id}">عيّنه مدرّبًا</button>` : ''}${user.role === 'developer' && x.role === 'trainer' ? `<button class="btn text" data-act="untr" data-u="${x.id}">ألغِ تعيينه</button>` : ''}${x.role === 'trainee' ? `<button class="btn danger" data-act="udel" data-u="${x.id}">احذف</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : `<p class="mut">${uq ? 'لا نتائج. جرّب جزءًا من الاسم أو البريد.' : 'لا أحد في هذه القائمة.'}</p>`;
+  return L.length ? `<div class="tbl st people"><table><thead><tr><th scope="col">الاسم</th><th scope="col">الدور</th><th scope="col">الدورات</th><th scope="col">آخر دخول</th><th scope="col">إجراء</th></tr></thead><tbody>${L.map(x => { const code = mayCode(x); return `<tr><th scope="row"><span class="who">${av(x.name)}<span>${esc(x.name)}<small class="em"><bdi>${esc(x.email)}</bdi></small></span></span></th><td data-l="الدور"><span class="pill${x.role === 'trainee' ? '' : ' ok'}">${roleOf(x)}</span></td><td data-l="الدورات">${esc(x.cohorts || (x.role === 'trainee' ? 'لم ينضم بعد' : 'بلا دورات'))}</td><td data-l="آخر دخول">${x.role === 'trainee' && !x.active_at ? 'لم يعد بعد القبول' : x.seen_at ? when(x.seen_at) : 'لم يدخل'}</td><td data-l="إجراء">${x.role === 'trainee' && !x.cohorts && groups.length ? `<button class="btn text" data-act="uadd" data-u="${x.id}">أضفه إلى دورة</button>` : ''}${x.role === 'trainee' && !x.active_at ? `<button class="btn text" data-act="utell" data-u="${x.id}">أخبره بالقبول</button>` : ''}${code ? `<button class="btn text" data-act="ucode" data-u="${x.id}">نسي كلمة المرور</button>` : ''}${mayRole(x) ? `<button class="btn text" data-act="urole" data-u="${x.id}">غيّر دوره</button>` : ''}${x.role === 'trainee' ? `<button class="btn danger" data-act="udel" data-u="${x.id}">احذف</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : `<p class="mut">${uq ? 'لا نتائج. جرّب جزءًا من الاسم أو البريد.' : 'لا أحد في هذه القائمة.'}</p>`;
 };
-const PG = { path: 'المسار', l: 'الدرس', q: 'الاختبار', t: 'الواجب', journey: 'الرحلة', j: 'الموقف', tools: 'الأدوات', now: 'لحظة الآن', cards: 'البطاقات', journal: 'الدفتر', measure: 'القياس', class: 'الدورة', staff: 'الحسابات', account: 'الحساب', cert: 'الشهادة', search: 'البحث', join: 'الانضمام', verify: 'التحقق' };
+const PG = { path: 'المسار', l: 'الدرس', q: 'الاختبار', t: 'الواجب', journey: 'الرحلة', j: 'الموقف', tools: 'الأدوات', now: 'لحظة الآن', cards: 'البطاقات', journal: 'الدفتر', measure: 'القياس', class: 'الدورة', staff: 'الحسابات', orgs: 'الجهات', org: 'التسجيل', account: 'الحساب', cert: 'الشهادة', search: 'البحث', join: 'الانضمام', verify: 'التحقق' };
 const health = h => {
   const mb = h.bytes / 1048576, R = [['سجّلوا', h.signed], ['قُبلوا', h.approved], ['في دورة', h.joined], ['أتمّوا درسًا', h.started], ['أتمّوا وحدة', h.unit], ['أتمّوا البرنامج', h.finished]];
   return `<div class="split"><section class="panel stack"><h2>أين يتوقف المتدرّبون؟</h2><div class="uchart fun">${R.map(([t, n]) => `<div><span>${t}</span><div class="bar"><i style="width:${h.signed ? n / h.signed * 100 : 0}%"></i></div><b>${n}</b></div>`).join('')}</div></section>
   <section class="panel stack"><h2>حالة المنصة</h2><p>المساحة: <b>${mb.toFixed(0)}</b> من 500 ميغابايت</p><div class="bar"><i style="width:${Math.max(1, mb / 5)}%"></i></div><h3>أعطال عند المستخدمين</h3>${h.errors.length ? `<ul class="log">${h.errors.map(e => `<li><bdi dir="ltr">${esc(e.msg)}</bdi><small class="mut">صفحة ${PG[e.page] || 'الرئيسية'}، <bdi>${esc(e.agent)}</bdi>، ${e.n === 1 ? 'مرة واحدة' : e.n === 2 ? 'مرتان' : e.n < 11 ? `${num(e.n)} مرات` : `${num(e.n)} مرة`}، ${when(e.at)}</small></li>`).join('')}</ul><button class="btn line" data-act="clrerr">امسح القائمة</button>` : '<p class="mut">لا أعطال مسجّلة في آخر ثلاثين يومًا.</p>'}</section></div>`;
 };
 P.staff = () => {
-  if (!ready) return loading('الحسابات'); if (!db) return offline(); if (!isStaff()) return ['للمسؤولين', page('هذه الصفحة للمسؤولين', 'يدخلها المدرّب والمطوّر فقط.', '<a class="btn" href="#account">ادخل بحسابك</a>')];
+  if (!ready) return loading('الحسابات'); if (!db) return offline(); if (!runs()) return guard();
+  const so = scope(); if (so && !boss()) return guard();
   return live('الحسابات', 'الحسابات والطلبات', 'لا يُفعَّل أي حساب إلا بموافقة من هنا.', async () => {
-    const dev = user.role === 'developer', [, log, hp] = await Promise.all([loadTeam(), ask(db.from('admin_log').select('admin_name,action,target,at').order('id', { ascending: false }).limit(15)), dev ? ask(db.rpc('platform_health')) : null]);
+    const [, log] = await Promise.all([loadTeam(so), ask(db.from('admin_log').select('admin_name,action,target,at').eq('org_id', so || user.org.id).order('id', { ascending: false }).limit(15)), boss() && !orgs.length ? loadOrgs() : null]), o = boss() ? orgs.find(x => x.id === (so || user.org.id)) : user.org;
+    if (!o) return '<div class="res bad stack"><p>هذه الجهة غير موجودة.</p><div class="row"><a class="btn" href="#orgs">عد إلى الجهات</a></div></div>';
+    if (location.hash.split('/')[1] && $('.lead h1')) $('.lead h1').textContent = o.name;
     const P0 = team.filter(x => !x.approved), tr = trainees(), no = loners();
     return `${staffCode ? `<div class="codecard stack"><h2>رمز دخول جديد لـ ${esc(staffCode.name)}</h2><p>أرسله إليه وحده. يفتح «دخول» ثم «نسيت كلمة المرور؟»، ويكتب بريده وهذا الرمز، ويختار كلمة مرور جديدة. لن يظهر الرمز مرة أخرى.</p><output class="bigcode" dir="ltr">${staffCode.code}</output><div class="row"><button class="btn lit" data-act="ucopy">انسخ رسالة جاهزة</button><button class="btn line" data-act="uhide">أخفِ الرمز</button></div></div>` : ''}
     <div class="nums"><div><b>${P0.length}</b>طلبات جديدة</div><div><b>${tr.length}</b>متدرّبون مفعّلون</div><div><b>${tr.filter(x => x.active_at && Date.now() - new Date(x.active_at) < 6048e5).length}</b>نشطوا هذا الأسبوع</div><div><b>${no.length}</b>بلا دورة</div></div>
-    ${user.role === 'developer' && !team.some(x => x.role === 'trainer') ? '<div class="note"><h3>لا يوجد مدرّب بعد</h3><p>يسجّل المدرّب حسابًا عاديًا، فتوافق عليه هنا، ثم تضغط «عيّنه مدرّبًا» بجانب اسمه.</p></div>' : ''}
+    ${boss() && !team.some(x => x.role === 'manager') ? '<div class="note"><h3>لا مسؤول لهذه الجهة بعد</h3><p>يسجّل المسؤول من رابط الجهة، فتوافق على طلبه هنا «بلا دورة»، ثم تضغط «غيّر دوره» بجانب اسمه.</p></div>' : ''}
     <div class="head2"><h2>طلبات التسجيل</h2>${P0.length > 1 ? `<button class="btn line" data-act="uall">وافق على الكل (${P0.length})</button>` : ''}</div>
     ${P0.length ? `<ul class="reqs">${P0.map(x => `<li><div><b>${esc(x.name)}</b><small class="em"><bdi>${esc(x.email)}</bdi></small><small class="mut">${when(x.created_at)}${x.wants ? `، يطلب دورة «${esc(x.wants)}»` : '، سجّل دون رابط دورة'}</small></div><div class="row">${groups.length ? pick('rc-' + x.id, defGroup(x)) : ''}<button class="btn" data-act="uok" data-u="${x.id}">وافق</button><button class="btn danger" data-act="udel" data-u="${x.id}">ارفض</button></div></li>`).join('')}</ul>` : '<p class="mut">لا طلبات جديدة.</p>'}
     ${no.length && groups.length ? `<div class="note act"><div><h3>${people(no.length)} بلا دورة</h3><p>سجّلوا دون رابط الدورة، فلا يرى المدرّب تقدّمهم.</p></div><div class="row">${pick('toc', groups[0].id)}<button class="btn" data-act="addall">أضفهم كلهم</button></div></div>` : ''}
     <h2>الحسابات المفعّلة</h2><div class="chips" role="group" aria-label="تصفية">${Object.entries(UF).map(([k, f]) => `<button data-act="ufilt" data-f="${k}" aria-pressed="${uf === k}">${f[0]} (${team.filter(x => x.approved && f[1](x)).length})</button>`).join('')}</div><label class="f" style="max-width:480px">ابحث بالاسم أو البريد<input type="text" id="uq" value="${esc(uq)}" autocomplete="off"></label><div id="ut">${userRows()}</div>
+    ${groups.length ? `<h2>الدورات</h2><div class="tbl st people"><table><thead><tr><th scope="col">الدورة</th><th scope="col">المدرّب</th><th scope="col">المتدرّبون</th><th scope="col">بدؤوا</th><th scope="col">أتمّوا</th><th scope="col">الحالة</th></tr></thead><tbody>${groups.map(g => `<tr><th scope="row">${esc(g.name)}</th><td data-l="المدرّب">${esc(g.trainer)}</td><td data-l="المتدرّبون">${g.members}</td><td data-l="بدؤوا">${g.started}</td><td data-l="أتمّوا">${g.finished}</td><td data-l="الحالة">${!g.open ? 'التسجيل مغلق' : g.listed ? 'معروضة للمشتركين' : 'بالدعوة فقط'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <section class="panel stack"><h2>رابط التسجيل</h2><p class="mut">من يسجّل من هذا الرابط يصل طلبه إلى هذه الصفحة.</p><output class="olink" dir="ltr">${esc(orgLink(o))}</output><div class="row"><button class="btn line" data-act="ocopy" data-s="${esc(o.slug)}">انسخ الرابط</button></div></section>
+    ${log.length ? `<details class="panel"><summary><b>سجل الإجراءات</b></summary><ul class="log">${log.map(l => `<li>${esc(l.admin_name)} ${LOGT[l.action] || esc(l.action)} <b>${esc(l.target)}</b><small class="mut">${new Date(l.at).toLocaleString('ar-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' })}</small></li>`).join('')}</ul></details>` : ''}`;
+  });
+};
+const guard = () => ['للمسؤولين', page('هذه الصفحة للمسؤولين', 'لا يدخلها حسابك.', `<a class="btn" href="#${user ? 'home' : 'account'}">${user ? 'عد إلى الرئيسية' : 'ادخل بحسابك'}</a>`)];
+
+/* ---------- الجهات: المشرف العام والمطوّر ---------- */
+const orgLink = o => `${SITE}#org/${o.slug}`;
+P.orgs = () => {
+  if (!ready) return loading('الجهات'); if (!db) return offline(); if (!boss()) return guard();
+  return live('الجهات', 'كل الجهات', 'لكل جهة مسؤول ومدرّبون ومتدرّبون، ولا ترى جهة بيانات غيرها.', async () => {
+    const dev = user.role === 'developer', [, hp] = await Promise.all([loadOrgs(), dev ? ask(db.rpc('platform_health')) : null]), T = k => orgs.reduce((a, o) => a + o[k], 0);
+    return `<div class="nums"><div><b>${orgs.length}</b>الجهات</div><div><b>${T('trainers')}</b>المدرّبون</div><div><b>${T('trainees')}</b>المتدرّبون</div><div><b>${T('week')}</b>نشطوا هذا الأسبوع</div></div>
+    <ul class="orgs">${orgs.map(o => `<li class="panel stack"><div class="head2"><h2>${esc(o.name)}</h2><span>${o.open ? '' : '<span class="pill">التسجيل مغلق</span>'}${o.pending ? `<span class="pill sent">طلبات جديدة: ${o.pending}</span>` : ''}</span></div><p class="mut">${o.managers ? `المسؤول: ${esc(o.managers)}` : 'لا مسؤول بعد'}</p><dl><div><dt>المدرّبون</dt><dd>${o.trainers}</dd></div><div><dt>المتدرّبون</dt><dd>${o.trainees}</dd></div><div><dt>الدورات</dt><dd>${o.cohorts}</dd></div><div><dt>بدؤوا الدروس</dt><dd>${o.started}</dd></div><div><dt>أتمّوا البرنامج</dt><dd>${o.finished}</dd></div></dl><div class="row"><a class="btn" href="#staff${o.id === user.org.id ? '' : '/' + o.id}">افتح لوحة الجهة</a><button class="btn line" data-act="ocopy" data-s="${esc(o.slug)}">انسخ رابط التسجيل</button><button class="btn text" data-act="oedit" data-o="${o.id}">عدّل</button></div></li>`).join('')}</ul>
+    <form class="panel stack" data-form="org"><h2>أضف جهة جديدة</h2><p class="mut">تأخذ الجهة المنصة كاملة بكل دروسها، وتبدأ بلا أي حسابات أو دورات.</p><div class="two">${F('اسم الجهة', 'name', 'text', 'maxlength="60" minlength="2" required placeholder="مثال: مركز النور للتدريب"')}${F('رابطها بالإنجليزية', 'slug', 'text', 'dir="ltr" maxlength="30" minlength="2" required autocomplete="off" placeholder="alnour"')}</div>${err}<div class="row"><button class="btn">أنشئ الجهة</button></div></form>
     ${hp ? health(hp) : ''}
-    ${log.length ? `<details class="panel"><summary><b>سجل الإجراءات</b></summary><ul class="log">${log.map(l => `<li>${esc(l.admin_name)} ${LOGT[l.action] || esc(l.action)} <b>${esc(l.target)}</b><small class="mut">${new Date(l.at).toLocaleString('ar-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' })}</small></li>`).join('')}</ul></details>` : ''}
-    ${user.role === 'developer' ? '<section class="panel stack"><h2>روابط المطوّر</h2><div class="row"><a class="btn line" href="https://supabase.com/dashboard/project/pmlrkawjoyyxtibcxprx" target="_blank" rel="noopener">قاعدة البيانات</a><a class="btn line" href="https://github.com/m08ij/tazkiya" target="_blank" rel="noopener">الكود</a><a class="btn line" href="https://github.com/m08ij/tazkiya/actions" target="_blank" rel="noopener">الفحص اليومي</a></div></section>' : ''}`;
+    ${dev ? '<section class="panel stack"><h2>روابط المطوّر</h2><div class="row"><a class="btn line" href="https://supabase.com/dashboard/project/pmlrkawjoyyxtibcxprx" target="_blank" rel="noopener">قاعدة البيانات</a><a class="btn line" href="https://github.com/m08ij/tazkiya" target="_blank" rel="noopener">الكود</a><a class="btn line" href="https://github.com/m08ij/tazkiya/actions" target="_blank" rel="noopener">الفحص اليومي</a></div></section>' : ''}`;
+  });
+};
+FORM.org = remote(async d => {
+  const name = val(d, 'name'), slug = val(d, 'slug').toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{1,29}$/.test(slug)) throw { code: 'bad_slug' };
+  await ask(db.rpc('save_org', { p_id: null, p_name: name, p_slug: slug, p_open: true })); render(true);
+  tell('الجهة جاهزة. أخبر مسؤولها', `السلام عليكم، منصة التدريب الخاصة بـ«${name}» جاهزة.\nسجّل حسابك من هذا الرابط، وسنفعّله مسؤولًا عن الجهة:\n${orgLink({ slug })}`);
+});
+ACT.ocopy = b => setUp(orgLink({ slug: b.dataset.s }), 'نُسخ رابط التسجيل');
+ACT.oedit = async b => {
+  const o = orgs.find(x => x.id === b.dataset.o); let name = o.name, on = o.open;
+  const r = modal(`<h2>عدّل الجهة</h2><label class="f">الاسم<input type="text" id="oname" maxlength="60" value="${esc(name)}"></label>${o.slug === 'main' ? '' : `<label class="opt"><input type="checkbox" id="oopen"${on ? ' checked' : ''}><span>التسجيل مفتوح<br><small class="mut">إغلاقه يمنع الحسابات الجديدة، ولا يمس الحسابات الحالية.</small></span></label>`}<div class="row"><button class="btn" value="ok">احفظ</button><button class="btn line" value="">إلغاء</button></div>`);
+  $('#oname').oninput = e => { name = e.target.value.trim(); }; if ($('#oopen')) $('#oopen').onchange = e => { on = e.target.checked; };
+  if (await r !== 'ok') return; if (name.length < 2) return toast(MSG.org_name);
+  try { await ask(db.rpc('save_org', { p_id: o.id, p_name: name, p_slug: null, p_open: on })); await loadMe(); toast('حُفظت الجهة'); render(true); } catch (e) { toast(say(e)); }
+};
+P.org = slug => {
+  if (!ready) return loading('التسجيل'); if (!db) return offline();
+  return live('التسجيل', 'أهلًا بك', '', async box => {
+    const o = (await ask(db.rpc('peek_org', { p_slug: slug || '' })))[0]; if (!o) return '<div class="res bad stack"><p>لا توجد جهة بهذا الرابط. تأكد منه ممن أرسله.</p><div class="row"><a class="btn" href="#home">الرئيسية</a></div></div>';
+    const h = $('.lead h1'); if (h && box.isConnected) h.textContent = o.name;
+    if (user) return `<div class="panel stack" style="max-width:720px"><p>${user.org?.slug === o.slug ? 'حسابك مسجّل في هذه الجهة.' : `حسابك مسجّل في «${esc(user.org?.name || '')}». لتسجّل هنا اخرج منه أولًا، واستخدم بريدًا آخر.`}</p><div class="row"><a class="btn" href="#${isStaff() ? 'class' : 'home'}">تابع بحسابك</a></div></div>`;
+    guestOrg = { slug: o.slug, name: o.name }; try { localStorage.setItem(ORGK, JSON.stringify(guestOrg)); } catch { /* تكفي هذه الجلسة */ } sessionStorage.removeItem('tz-join'); badge();
+    return `<div class="panel stack" style="max-width:720px"><h2>${o.open ? 'سجّل لتبدأ' : 'التسجيل مغلق الآن'}</h2><p>برنامج من ثماني وحدات في تزكية النفس، بدروس قصيرة وتطبيق يومي ومتابعة من مدرّب.</p><div class="row">${o.open ? '<a class="btn big" href="#account/new">اطلب حسابًا</a>' : ''}<a class="btn line big" href="#account">عندي حساب</a></div></div>`;
   });
 };
 const who = b => team.find(x => x.id === b.dataset.u);
 const work = fn => async b => { b.disabled = true; try { await fn(b); } catch (e) { toast(say(e)); if (b.isConnected) b.disabled = false; } };
 const gname = id => groups.find(g => g.id === id)?.name || '';
 const approve = async x => { const c = $('#rc-' + x.id)?.value || null; await ask(db.rpc('approve_to', { p_user: x.id, p_cohort: c })); return c; };
-ACT.uok = work(async b => { const x = who(b), c = await approve(x); render(true); tell(`قُبل طلب ${x.name}`, welcome(x.name, gname(c)), x.email); });
+ACT.uok = work(async b => { const x = who(b), c = await approve(x), g = gname(c); render(true); tell(`قُبل طلب ${x.name}`, welcome(x.name, g), x.email); });
 ACT.uall = work(async b => { const L = team.filter(x => !x.approved); if (!(await sure(`توافق على ${L.length} من الطلبات دفعة واحدة؟`))) { b.disabled = false; return; } for (const x of L) await approve(x); toast('فُعّلت كل الحسابات'); uf = 'never'; render(true); });
 ACT.utell = b => { const x = who(b); tell(`أخبر ${x.name}`, welcome(x.name, x.cohorts), x.email); };
 ACT.uadd = work(async b => { const x = who(b); let c = groups[0].id; if (groups.length > 1) { let v = c; const r = modal(`<h2>أضف ${esc(x.name)} إلى دورة</h2>${pick('addto', c)}<div class="row"><button class="btn" value="ok">أضفه</button><button class="btn line" value="">إلغاء</button></div>`); $('#addto').onchange = e => { v = e.target.value; }; if (await r !== 'ok' || !v) { b.disabled = false; return; } c = v; } await ask(db.rpc('add_to_cohort', { p_user: x.id, p_cohort: c })); toast(`أُضيف ${x.name} إلى «${gname(c)}»`); render(true); });
@@ -395,8 +457,14 @@ ACT.focusnew = () => { $('#newc').open = true; $('#newc input').focus(); };
 ACT.clrerr = work(async () => { await ask(db.rpc('clear_errors')); render(true); });
 ACT.udel = work(async b => { const x = who(b); if (!(await sure(x.approved ? `يُحذف حساب ${x.name} وتقدّمه وواجباته نهائيًا. هل تتابع؟` : `يُرفض طلب ${x.name} ويُحذف. هل تتابع؟`))) { b.disabled = false; return; } await account({ action: 'staff_delete', user: x.id }); toast(x.approved ? 'حُذف الحساب' : 'رُفض الطلب'); render(true); });
 ACT.ucode = work(async b => { const x = who(b); if (!(await sure(`يُصدر رمز جديد لـ ${x.name} ويبطل رمزه القديم. هل تتابع؟`))) { b.disabled = false; return; } staffCode = { name: x.name, email: x.email, code: (await account({ action: 'staff_code', user: x.id })).code }; render(); });
-ACT.utr = work(async b => { const x = who(b); if (!(await sure(`يصبح ${x.name} (${x.email}) مدرّب المنصة والمسؤول عنها، ويرى متدرّبيه وواجباتهم. هل تتابع؟`))) { b.disabled = false; return; } await ask(db.rpc('set_trainer', { p_user: x.id, p_on: true })); toast(`${x.name} هو المدرّب الآن`); render(true); });
-ACT.untr = work(async b => { const x = who(b); if (!(await sure(`يعود ${x.name} متدرّبًا عاديًا. هل تتابع؟`))) { b.disabled = false; return; } await ask(db.rpc('set_trainer', { p_user: x.id, p_on: false })); toast('أُلغي التعيين'); render(true); });
+const ROLED = { trainee: ['متدرّب', 'يتعلّم وينضم إلى الدورات.'], trainer: ['مدرّب', 'يدير دوراته ومتدرّبيها، ولا يرى دورات غيره.'], manager: ['مسؤول الجهة', 'يدرّب، ويوافق على الحسابات، ويعيّن المدرّبين في جهته.'] };
+ACT.urole = work(async b => {
+  const x = who(b); let v = x.role;
+  const r = modal(`<h2>دور ${esc(x.name)}</h2><fieldset class="roles"><legend class="vh">الدور</legend>${Object.entries(ROLED).filter(([k]) => k !== 'manager' || boss()).map(([k, t]) => `<label class="opt"><input type="radio" name="role" value="${k}"${k === v ? ' checked' : ''}><span>${t[0]}<br><small class="mut">${t[1]}</small></span></label>`).join('')}</fieldset>${x.role === 'trainee' && x.cohorts ? '<p class="mut">إذا غيّرت دوره يخرج من دوراته متدرّبًا، وتُحذف واجباته المسلَّمة فيها.</p>' : ''}<div class="row"><button class="btn" value="ok">احفظ الدور</button><button class="btn line" value="">إلغاء</button></div>`);
+  $$('.roles input').forEach(i => { i.onchange = () => { v = i.value; }; });
+  if (await r !== 'ok' || v === x.role) { b.disabled = false; return; }
+  await ask(db.rpc('set_role', { p_user: x.id, p_role: v })); toast(`صار ${x.name}: ${ROLED[v][0]}`); render(true);
+});
 ACT.ucopy = () => setUp(`مرحبًا ${staffCode.name}، هذا رمز لتختار كلمة مرور جديدة في منصة تزكية:\n${staffCode.code}\nافتح الرابط، واكتب بريدك والرمز وكلمة المرور الجديدة:\n${SITE}#account/reset`, 'نُسخت الرسالة');
 ACT.uhide = () => { staffCode = null; render(true); };
 document.addEventListener('input', e => { if (e.target.id === 'uq') { uq = e.target.value; $('#ut').innerHTML = userRows(); } });
@@ -418,7 +486,8 @@ APP.today = () => {
   ].filter(Boolean);
   const gu = c?.goal_unit && C[c.goal_unit - 1];
   return { h: nm ? `أهلًا ${nm}` : 'أهلًا بك', p: m.approved === false ? 'طلبك قيد المراجعة، والدروس مفتوحة لك من الآن.' : c ? `أنت في «${esc(c.name)}» مع ${esc(c.trainer?.name || 'مدرّبك')}.` : 'حسابك مفعّل، والدروس مفتوحة لك.', title: st.on ? 'خطواتك اليوم' : 'ابدأ من هنا', list,
-    side: m.approved === false ? '<div class="note"><h3>بانتظار الموافقة</h3><p>يراجع مدرّب المنصة طلبك. ما تنجزه الآن محفوظ في هذا الجهاز، ويُحفظ في حسابك بعد القبول.</p></div>'
+    side: m.approved === false ? '<div class="note"><h3>بانتظار الموافقة</h3><p>يراجع المسؤول طلبك. ما تنجزه الآن محفوظ في هذا الجهاز، ويُحفظ في حسابك بعد القبول.</p></div>'
+      : !c && offers() ? offers()
       : !c ? '<div class="note"><h3>لست في دورة بعد</h3><p>أخبر مدرّبك ليضيفك، أو اكتب رمز الدورة.</p><p><a href="#join">اكتب رمز الدورة</a></p></div>'
       : `${c.notice ? `<div class="note"><h3>رسالة المدرّب${newNt(c) ? ' <span class="pill sent">جديدة</span>' : ''}</h3><p class="pre">${esc(c.notice)}</p></div>` : ''}<section class="panel stack"><h2>${gu ? 'هدف الدورة' : esc(c.name)}</h2>${gu ? `<p><b>${gu.name}</b>${full(gu) ? '. أتممته' : c.goal_date ? `، ${left(c.goal_date)}` : ''}</p>` : '<p class="mut">تجد هنا رسائل مدرّبك وهدف الأسبوع.</p>'}<a class="btn line" href="#class">افتح دورتي${unseen() ? ` (${unseen()} جديد)` : ''}</a></section>` };
 };
@@ -442,7 +511,7 @@ P.verify = code => {
   return live('التحقق من شهادة', 'التحقق من شهادة', '', async () => { const c = (await ask(db.rpc('verify_cert', { p_code: code })))[0]; return (c ? `<div class="cheer">${lamp(1)}<div><h2>شهادة صحيحة</h2><p><b>${esc(c.name)}</b> أتمّ البرنامج في «${esc(c.cohort)}».</p><p>اعتمدها المدرّب ${esc(c.trainer)}، ${date(c.issued_at)}.</p></div></div>` : '<div class="res bad"><p>لا توجد شهادة معتمدة بهذا الرقم. تأكد من كتابته كاملًا.</p></div>') + f; });
 };
 FORM.verify = d => go('verify/' + val(d, 'code').toUpperCase().replace(/[^A-Z0-9]/g, ''));
-P.privacy = () => ['الخصوصية', page('ماذا نحفظ ومن يراه؟', '', `<div class="stack"><div class="tbl st"><table><thead><tr><th scope="col">البيانات</th><th scope="col">أين تُحفظ</th><th scope="col">من يراها في المنصة</th></tr></thead><tbody>${[['تقدّمك بلا حساب', 'في متصفحك فقط', 'أنت'], ['تقدّمك مع حساب', 'في متصفحك وفي حسابك', 'أنت'], ['اسمك وبريدك وآخر دخول', 'في حسابك', 'أنت والمدرّب والمطوّر'], ['ملخص تقدّمك: الدروس والاختبارات ومجموع القياس وآخر نشاط', 'في حسابك', 'أنت ومدرّب الدورة التي انضممت إليها'], ['أعطال الصفحات: نص العطل ونوع الجهاز، بلا اسمك', 'لدى المنصة 30 يومًا', 'المطوّر'], ['الواجب الذي سلّمته', 'في الدورة', 'أنت ومدرّب الدورة'], ['دفتر المحاسبة', 'في متصفحك، وفي حسابك إن اخترت ذلك', 'أنت وحدك'], ['شهادة اعتمدها مدرّبك', 'في الدورة', 'كل من يعرف رقم التحقق يرى الاسم والدورة والمدرّب والتاريخ']].map(r => `<tr><th scope="row">${r[0]}</th><td data-l="أين تُحفظ">${r[1]}</td><td data-l="من يراها">${r[2]}</td></tr>`).join('')}</tbody></table></div><p>تُحفظ بيانات الحسابات لدى خدمة Supabase في خادم بألمانيا. يستطيع مطوّر المنصة الوصول إلى قاعدة البيانات عند الصيانة، فلا تكتب في الواجبات ما لا تريد حفظه خارج جهازك.</p><p>كلمة المرور محفوظة مشفّرة ولا يراها أحد. إذا نسيتها يستطيع المدرّب أو المطوّر إصدار رمز لتختار غيرها، ويُسجَّل ذلك. لا نستخدم إعلانات ولا أدوات تتبّع. ويمكنك حذف حسابك وكل بياناته من <a href="#account">صفحة الحساب</a>.</p></div>`)];
+P.privacy = () => ['الخصوصية', page('ماذا نحفظ ومن يراه؟', '', `<div class="stack"><div class="tbl st"><table><thead><tr><th scope="col">البيانات</th><th scope="col">أين تُحفظ</th><th scope="col">من يراها في المنصة</th></tr></thead><tbody>${[['تقدّمك بلا حساب', 'في متصفحك فقط', 'أنت'], ['تقدّمك مع حساب', 'في متصفحك وفي حسابك', 'أنت'], ['اسمك وبريدك وآخر دخول واسم دورتك', 'في حسابك', 'أنت ومسؤول جهتك والمشرف العام والمطوّر'], ['إحصاء الجهة: عدد المتدرّبين ومن بدأ وأتمّ، بلا أسماء', 'لدى المنصة', 'مسؤول جهتك والمشرف العام والمطوّر'], ['ملخص تقدّمك: الدروس والاختبارات ومجموع القياس وآخر نشاط', 'في حسابك', 'أنت ومدرّب الدورة التي انضممت إليها'], ['أعطال الصفحات: نص العطل ونوع الجهاز، بلا اسمك', 'لدى المنصة 30 يومًا', 'المطوّر'], ['الواجب الذي سلّمته', 'في الدورة', 'أنت ومدرّب الدورة'], ['دفتر المحاسبة', 'في متصفحك، وفي حسابك إن اخترت ذلك', 'أنت وحدك'], ['شهادة اعتمدها مدرّبك', 'في الدورة', 'كل من يعرف رقم التحقق يرى الاسم والدورة والمدرّب والتاريخ']].map(r => `<tr><th scope="row">${r[0]}</th><td data-l="أين تُحفظ">${r[1]}</td><td data-l="من يراها">${r[2]}</td></tr>`).join('')}</tbody></table></div><p>تُحفظ بيانات الحسابات لدى خدمة Supabase في خادم بألمانيا. يستطيع مطوّر المنصة الوصول إلى قاعدة البيانات عند الصيانة، فلا تكتب في الواجبات ما لا تريد حفظه خارج جهازك.</p><p>كلمة المرور محفوظة مشفّرة ولا يراها أحد. إذا نسيتها يستطيع مسؤول جهتك أو المشرف العام أو المطوّر إصدار رمز لتختار غيرها، ويُسجَّل ذلك. لا نستخدم إعلانات ولا أدوات تتبّع. ويمكنك حذف حسابك وكل بياناته من <a href="#account">صفحة الحساب</a>.</p></div>`)];
 
 APP.wipeRemote = async () => { APP.S.uid = user?.id; if (user) { store(); await sync(true); } };
 APP.signedIn = () => !!user;
@@ -464,7 +533,7 @@ const lib = () => new Promise((ok, no) => { if (window.supabase) return ok(); co
     else if (hint) { hint = null; mine = { cohorts: [], subs: [], certs: [] }; localStorage.removeItem(MEK); }
   } catch (e) { console.warn(e); }
   ready = true; badge(); APP.drawNav();
-  if (/^(|#home|#(account|class|join|staff|t\/|verify\/).*)$/.test(location.hash) && !typing()) render(true);
+  if (/^(|#home|#(account|class|join|staff|org|t\/|verify\/).*)$/.test(location.hash) && !typing()) render(true);
   db?.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && user && !leaving) setTimeout(() => location.reload()); });
 })();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw/.test(location.search))) addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=' + APP.V).catch(() => {}));

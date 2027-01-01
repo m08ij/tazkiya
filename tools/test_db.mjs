@@ -1,0 +1,55 @@
+// فحص عزل الجهات والمدرّبين على قاعدة محلية مؤقتة، بلا لمس القاعدة الحية.
+// npm i --no-save @electric-sql/pglite && node tools/test_db.mjs
+import { PGlite } from '@electric-sql/pglite'; import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'; import { readFileSync, readdirSync } from 'node:fs';
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create schema extensions; create extension pgcrypto schema extensions;
+create table auth.users(id uuid primary key default gen_random_uuid(), email text, last_sign_in_at timestamptz, raw_user_meta_data jsonb default '{}');
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid',true),'')::uuid $$; grant usage on schema auth, public, extensions to anon, authenticated; grant execute on function auth.uid to public;`);
+const files = readdirSync('supabase/migrations').sort(), run = f => db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
+for (const f of files.slice(0, 4)) await run(f);
+const mk = async (n, o = {}) => (await db.query(`insert into auth.users(email,raw_user_meta_data) values ($1,$2) returning id`, [n + '@x.test', { name: n, ...o }])).rows[0].id;
+const as = async (u, q, role = 'authenticated') => { await db.exec(`reset role; select set_config('t.uid','${u || ''}',false); set role ${role}`); try { return (await db.query(q)).rows; } catch (e) { return e.message; } finally { await db.exec('reset role'); } };
+let bad = 0, n = 0; const ok = (t, v, x) => { n++; if (!v) { bad++; console.log('FAIL', t, JSON.stringify(x)); } }, no = async (t, u, q, m, r) => { const x = await as(u, q, r); ok(t, typeof x === 'string' && (!m || x === m), x); }, good = async (t, u, q) => { const x = await as(u, q); ok(t, Array.isArray(x), x); return x; };
+// بيانات قائمة قبل الترقية مثل الواقع
+const I = await mk('Ibrahim'), D = await mk('Dev'), a = await mk('a'), b = await mk('b');
+await db.exec(`update profiles set role='trainer',approved=true where id='${I}'; update profiles set role='developer',approved=true where id='${D}'; update profiles set approved=true where id in ('${a}','${b}')`);
+const C = (await as(I, `insert into cohorts(name) values ('Main C') returning id, code`))[0]; await as(I, `select add_to_cohort('${a}','${C.id}')`); await as(a, `insert into reports(user_id,lessons) values ('${a}',2)`); await as(a, `select submit_task('${C.id}',1,'ans')`);
+await run(files[4]);
+let r = (await db.query(`select role,super from profiles where id='${I}'`)).rows[0]; ok('head kept', r.role === 'manager' && r.super, r);
+ok('head still sees trainee', (await as(I, `select * from reports`)).length === 1); ok('head reviews', Array.isArray(await as(I, `select review_task('${C.id}','${a}',1,'ok','')`)));
+// جهة جديدة
+const O = (await good('super creates org', I, `select save_org(null,'مركز النور','nour',true) id`))[0].id; await good('dev creates org', D, `select save_org(null,'مركز ب','beta',true)`);
+await no('slug taken', I, `select save_org(null,'xx','nour',true)`, 'slug_taken'); await no('bad slug', I, `select save_org(null,'xx','Bad Slug',true)`);
+const M = await mk('Mgr', { org: 'nour' }), T1 = await mk('T1', { org: 'nour' }), T2 = await mk('T2', { org: 'nour' }), s1 = await mk('s1', { org: 'nour' }), s2 = await mk('s2', { org: 'nour' });
+ok('new org empty for main', (await as(I, `select * from staff_users()`)).length === 4); ok('super sees org', (await as(I, `select * from staff_users('${O}')`)).length === 5);
+await good('super approves there', I, `select approve_to('${M}',null)`); await good('super sets manager', D, `select set_role('${M}','manager')`);
+ok('manager sees own org only', (await as(M, `select * from staff_users()`)).length === 5); const main = (await db.query(`select id from orgs where slug='main'`)).rows[0].id;
+await no('manager no other org', M, `select * from staff_users('${main}')`, 'not_staff'); await no('manager no other cohorts', M, `select * from staff_cohorts('${main}')`, 'not_staff'); await no('manager no overview', M, `select * from org_overview()`, 'not_staff'); await no('manager no new org', M, `select save_org(null,'zz','zzz',true)`, 'not_staff'); await no('manager no edit org', M, `select save_org('${O}','zz','zzz',true)`, 'not_staff');
+for (const u of [T1, T2, s1, s2]) await good('manager approves', M, `select approve_to('${u}',null)`);
+await no('manager cannot touch main user', M, `select set_role('${b}','trainer')`, 'not_staff'); await no('manager cannot add main user', M, `select add_to_cohort('${b}','${C.id}')`, 'not_staff'); await no('manager cannot make manager', M, `select set_role('${T1}','manager')`, 'not_allowed'); await no('manager cannot touch self', M, `select set_role('${M}','trainee')`, 'not_allowed');
+await good('manager sets trainer', M, `select set_role('${T1}','trainer')`); await good('two trainers', M, `select set_role('${T2}','trainer')`);
+await no('trainer no accounts', T1, `select * from staff_users()`, 'not_staff'); await no('trainer no approve', T1, `select approve_to('${s1}',null)`, 'not_staff'); await no('trainer no roles', T1, `select set_role('${s1}','trainer')`, 'not_staff');
+await no('head protected', D, `select set_role('${I}','trainee')`, 'not_allowed'); await no('dev protected', I, `select set_role('${D}','trainee')`, 'not_allowed');
+const c1 = (await good('t1 cohort', T1, `insert into cohorts(name,listed) values ('C1',true) returning id,code`))[0], c2 = (await good('t2 cohort', T2, `insert into cohorts(name) values ('C2') returning id,code`))[0];
+ok('trainee catalog', (await as(s1, `select * from open_cohorts()`)).map(x => x.name).join() === 'C1'); ok('other org catalog empty', (await as(b, `select * from open_cohorts()`)).length === 0);
+await good('join open', s1, `select join_open('${c1.id}')`); ok('left catalog', (await as(s1, `select * from open_cohorts()`)).length === 0);
+await no('unlisted not joinable', s2, `select join_open('${c2.id}')`, 'closed'); await good('code joins', s2, `select join_cohort('${c2.code}')`);
+await no('cross org open', b, `select join_open('${c1.id}')`, 'other_org'); await no('cross org code', b, `select join_cohort('${c1.code}')`, 'other_org'); await no('super cross add', I, `select add_to_cohort('${b}','${c1.id}')`, 'other_org');
+for (const u of [s1, s2]) await as(u, `insert into reports(user_id,lessons) values ('${u}',1)`); await as(s1, `select submit_task('${c1.id}',1,'x')`);
+for (const t of ['reports', 'members', 'cohorts']) ok('trainers separate ' + t, (await as(T1, `select * from ${t}`)).length === 1 && (await as(T2, `select * from ${t}`)).length === 1);
+ok('t2 no answers of t1', (await as(T2, `select * from submissions`)).length === 0 && (await as(T1, `select * from submissions`)).length === 1); ok('names separate', !(await as(T1, `select name from profiles`)).some(x => ['s2', 'T2', 'a'].includes(x.name)));
+await no('t2 cannot review t1', T2, `select review_task('${c1.id}','${s1}',1,'ok','')`); ok('t2 cannot edit t1', (await as(T2, `update cohorts set name='hack' where id='${c1.id}' returning id`)).length === 0); await no('owner unforgeable', T2, `insert into cohorts(name,owner) values ('z','${T1}')`); await no('org unforgeable', T2, `insert into cohorts(name,org_id) values ('z','${main}')`);
+await no('self super', s1, `update profiles set super=true where id='${s1}'`); await no('self org', s1, `update profiles set org_id='${main}' where id='${s1}'`);
+await no('trainee staff fn', s1, `select * from staff_users()`, 'not_staff'); await no('trainee overview', s1, `select * from org_overview()`, 'not_staff'); await no('trainee role', s1, `select set_role('${s1}','trainer')`, 'not_staff'); await no('trainee cohort', s1, `insert into cohorts(name) values ('z9')`);
+ok('org rows', (await as(s1, `select * from orgs`)).length === 1 && (await as(M, `select * from orgs`)).length === 1 && (await as(I, `select * from orgs`)).length === 3);
+ok('log separate', !(await as(M, `select * from admin_log`)).some(x => x.org_id !== O) && (await as(T1, `select * from admin_log`)).length === 0 && (await as(M, `select * from admin_log`)).length > 4);
+await no('demote with cohort', M, `select set_role('${T1}','trainee')`, 'has_cohorts');
+r = (await as(I, `select * from org_overview()`)); ok('overview', r.length === 3 && r[1].trainers === 3 && r[1].trainees === 2 && r[1].started === 2 && r[0].trainees === 2, r);
+r = await as(M, `select * from staff_cohorts()`); ok('org cohorts', r.length === 2 && r.every(x => x.members === 1 && x.started === 1), r);
+ok('join code picks org', (await db.query(`select org_id from profiles where id='${await mk('j', { org: 'main', join: c1.code })}'`)).rows[0].org_id === O);
+ok('anon peek', (await as('', `select * from peek_org('nour')`, 'anon'))[0].name === 'مركز النور'); for (const q of ['open_cohorts()', 'org_overview()', 'staff_users()', `save_org(null,'a','b',true)`]) await no('anon ' + q, '', `select * from ${q}`, null, 'anon'); await no('anon orgs', '', 'select * from orgs', null, 'anon');
+await good('close org', I, `select save_org('${O}','مركز النور','nour',false)`); ok('closed', !(await as('', `select * from peek_org('nour')`, 'anon'))[0].open);
+ok('health', (await as(D, 'select platform_health() h'))[0].h.signed >= 4);
+const dc = (await good('dev trains', D, `insert into cohorts(name) values ('DevC') returning id`))[0]; await good('dev adds', D, `select add_to_cohort('${b}','${dc.id}')`); await as(b, `insert into reports(user_id,lessons) values ('${b}',1)`); await good('hands in', b, `select submit_task('${dc.id}',1,'z')`);
+await good('dev reviews own', D, `select review_task('${dc.id}','${b}',1,'ok','')`); ok('dev sees own cohort', (await as(D, 'select * from submissions')).length === 1); ok('head no dev cohort', !(await as(I, 'select name from cohorts')).some(x => x.name === 'DevC'));
+console.log(n, 'checks', bad, 'failed');
