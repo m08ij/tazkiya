@@ -114,7 +114,7 @@ P.q = id => {
 };
 P.t = id => {
   const u = C[id - 1]; if (!u) return; const nx = C[id];
-  return ['واجب ' + u.name, shell(u, 't/' + id, 'الواجب التطبيقي', 'خطوة صغيرة تنقل ما تعلمته إلى حياتك.', `<p class="ask">${u.task}</p><form class="stack" data-form="task" data-id="${id}"><label class="f">إجابتك<textarea name="a" maxlength="3000">${esc(S.task[id])}</textarea></label><p class="mut">احفظها لنفسك. لا يراها مدرّبك إلا إذا سلّمتها إليه.</p><div class="row"><button class="btn big">احفظ الواجب</button><a class="btn line" href="#${nx ? 'l/' + nx.id + '-1' : 'measure'}">${nx ? 'الوحدة التالية: ' + nx.name : 'القياس البعدي'}</a></div></form>${APP.taskExtra?.(id) || ''}`)];
+  return ['واجب ' + u.name, shell(u, 't/' + id, 'الواجب التطبيقي', 'خطوة صغيرة تنقل ما تعلمته إلى حياتك.', `<p class="ask">${u.task}</p><form class="stack" data-form="task" data-id="${id}"><label class="f">إجابتك<textarea name="a" maxlength="3000">${esc(S.task[id])}</textarea></label><p class="mut">${APP.canHand?.() ? 'عند التسليم يقرؤها مدرّبك ويكتب لك ملاحظته. ويمكنك حفظها الآن وتسليمها لاحقًا.' : 'تُحفظ لك وحدك.'}</p><div class="row">${APP.canHand?.() ? '<button class="btn big" name="to" value="send">سلّم إلى مدرّبك</button><button class="btn line">احفظ دون تسليم</button>' : '<button class="btn big">احفظ الواجب</button>'}<a class="btn text" href="#${nx ? 'l/' + nx.id + '-1' : 'measure'}">${nx ? 'الوحدة التالية: ' + nx.name : 'القياس البعدي'}</a></div></form>${APP.taskExtra?.(id) || ''}`)];
 };
 
 /* الرحلة */
@@ -307,7 +307,7 @@ document.addEventListener('submit', e => {
   if (FORM[f.dataset.form]) return FORM[f.dataset.form](d, f, e);
   switch (f.dataset.form) {
     case 'name': S.name = String(d.get('name')).trim(); save(); render(true); toast(S.name ? 'حُفظ الاسم' : 'حُذف الاسم'); break;
-    case 'task': S.task[id] = String(d.get('a')); save(); render(true); toast('حُفظ الواجب'); break;
+    case 'task': S.task[id] = String(d.get('a')); save(); if (e.submitter?.value === 'send') { APP.hand(id, e.submitter); break; } render(true); toast('حُفظ الواجب'); break;
     case 'measure': S[f.dataset.mode] = MEASURE.map((_, i) => +d.get('m' + i)); measuring = null; save(); render(); toast('حُفظ القياس'); break;
   }
 });

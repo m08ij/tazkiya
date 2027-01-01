@@ -48,7 +48,7 @@ const tell = async (title, text, email) => {
 const welcome = (n, c) => `السلام عليكم ${firstName(n)}، قُبل طلبك في منصة تزكية${c ? ` وأُضفت إلى «${c}»` : ''}.\nافتح الرابط وابدأ بالدرس الأول، وهو دقائق قليلة:\n${SITE}`;
 
 /* ---------- المزامنة ---------- */
-const LOCAL = ['theme', 'people', 'uid', 'cert', 'fs'];
+const LOCAL = ['theme', 'people', 'uid', 'cert', 'fs', 'zoom', 'remind'];
 const payload = () => { const o = { ...APP.S }; for (const k of LOCAL) delete o[k]; if (!o.jsync) delete o.weeks; return o; };
 const merge = (a, b) => {
   const nw = (a.at || 0) >= (b.at || 0) ? a : b, od = nw === a ? b : a, m = { ...od, ...nw, at: Math.max(a.at || 0, b.at || 0) };
@@ -149,9 +149,9 @@ APP.navs = () => {
 async function loadMine() {
   if (!user) return; const id = user.id; await loadMe(); if (user?.id !== id) return; loadTeam().catch(() => {}); loadOrgs().catch(() => {});
   const [cohorts, subs, certs, offers, res] = await Promise.all([
-    ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,listed,created_at,trainer:profiles!cohorts_owner_fkey(name),members(count)').order('created_at', { ascending: false })),
+    ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,plan_start,plan_days,open,listed,created_at,trainer:profiles!cohorts_owner_fkey(name),members(count)').order('created_at', { ascending: false })),
     ask(db.from('submissions').select('cohort_id,unit,answer,status,feedback,reviewed_at').eq('user_id', id)), ask(db.from('certs').select('code,name,cohort_name,trainer_name,issued_at').eq('user_id', id).order('issued_at', { ascending: false })), user.role === 'trainee' && user.approved ? ask(db.rpc('open_cohorts')) : [], user.role === 'trainee' && user.approved ? ask(db.from('resources').select(RES).order('created_at')) : []]);
-  if (user?.id !== id) return; const old = JSON.stringify(mine); mine = { cohorts, subs, certs, offers, res }; loadAi(); keep(); APP.drawNav();
+  if (user?.id !== id) return; const old = JSON.stringify(mine); mine = { cohorts: cohorts.map(planned), subs, certs, offers, res }; loadAi(); keep(); APP.drawNav();
   if (old !== JSON.stringify(mine) && /^(|#home)$/.test(location.hash) && !typing()) render(true);
   const c = certs[0] && { code: certs[0].code, name: certs[0].name, cohort: certs[0].cohort_name, trainer: certs[0].trainer_name }; if (JSON.stringify(c) !== JSON.stringify(APP.S.cert)) { if (c) APP.S.cert = c; else delete APP.S.cert; store(); }
 }
@@ -233,18 +233,26 @@ FORM.delacct = remote(async d => { await ask(db.auth.signInWithPassword({ email:
 /* ---------- الدورات ---------- */
 const joinForm = () => `<form class="panel stack" data-form="joincode"><h2>انضم إلى دورة</h2><p class="mut">اطلب رمز الدورة من مدرّبك، وهو ثمانية أحرف وأرقام.</p>${F('رمز الدورة', 'code', 'text', 'dir="ltr" autocomplete="off" required maxlength="20" class="ltrcode"')}<button class="btn">تابع</button></form>`;
 FORM.joincode = d => go('join/' + val(d, 'code').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+/* خطة الدورة: تُحسب مواعيد الوحدات من يوم البداية وعدد الأيام */
+const plus = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return dkey(x); }, today = () => dkey(new Date());
+const dueOf = (c, u) => plus(c.plan_start, u * c.plan_days - 1);
+const planned = c => { if (!c?.plan_start) return c; const u = C.find(x => dueOf(c, x.id) >= today())?.id || 8; return { ...c, goal_unit: u, goal_date: dueOf(c, u) }; };
+const passedDue = c => c.plan_start ? C.filter(u => dueOf(c, u.id) < today()).length : 0;
+const behind = (c, r) => passedDue(c) > r.units;
+const day = d => new Date(d + 'T12:00').toLocaleDateString('ar-u-nu-latn-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long' });
+const planList = (c, mark) => `<ol class="plan">${C.map(u => { const d = dueOf(c, u.id), now = u.id === c.goal_unit && d >= today(); return `<li class="${now ? 'now' : ''}"${now ? ' aria-current="step"' : ''}><b>${u.id}. ${u.name}</b><span>حتى ${day(d)}</span>${mark(u, d, now)}</li>`; }).join('')}</ol>`;
 const goal = c => c.goal_unit ? `هدف الدورة: ${esc(C[c.goal_unit - 1].name)}${c.goal_date ? ` حتى ${date(c.goal_date + 'T12:00')}` : ''}` : '';
 P.class = () => {
   if (!ready) return loading('دورتي'); if (!db) return offline();
   const [, id, who] = args();
   if (!user) return ['دورتي', page('دورتي', 'تعلّم مع مدرّبك: يتابع تقدّمك، ويعلّق على واجباتك، ويعتمد شهادتك.', `<div class="split"><section class="panel stack"><h2>كيف تنضم؟</h2><ol class="how"><li><div><b>أرسل طلب حساب</b>من رابط الدورة، أو من هنا.</div></li><li><div><b>انتظر الموافقة</b>يراجع المسؤول طلبك ويفعّله.</div></li><li><div><b>ابدأ التعلّم</b>يُحفظ تقدّمك على كل أجهزتك.</div></li></ol><div class="row"><a class="btn big" href="#account/new">اطلب حسابًا</a><a class="btn line big" href="#account">عندي حساب</a></div></section><section class="stack"><h2>ماذا يضيف الحساب؟</h2><ul class="ticks"><li>تكمل من أي جهاز</li><li>تسلّم الواجب ويصلك تعليق مدرّبك</li><li>شهادة برقم يمكن التحقق منه</li></ul><p class="mut">الدروس والأدوات مفتوحة لك من الآن بلا حساب.</p></section></div>`)];
   if (user.approved === false) return pendingPage();
-  if (id && who) return traineeView(id, who); if (id) return cohortView(id);
+  if (who === 'late') filter = 'late'; if (id && who && !/^(late|plan)$/.test(who)) return traineeView(id, who); if (id) return cohortView(id, who);
   if (user.role === 'trainee' && learning().length === 1) return cohortView(learning()[0].id);
   if (teaches()) return live('لوحة المدرّب', 'لوحة المدرّب', 'ما ينتظرك اليوم، ثم دوراتك.', async () => {
     const [, subs, ms] = await Promise.all([loadMine(), ask(db.from('submissions').select('cohort_id').eq('status', 'sent')), ask(db.from('members').select('cohort_id,' + TRAIN).limit(1000)), loadTeam()]);
-    const A = mine.cohorts.map(c => { const rows = ms.filter(m => m.cohort_id === c.id).map(row); return { c, rows, w: subs.filter(s => s.cohort_id === c.id).length, q: rows.filter(quiet).length, avg: rows.length ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / rows.length) : 0, late: !c.goal_unit || (c.goal_date && c.goal_date < dkey(new Date())) }; }), L = A.filter(x => x.c.owner === user.id), O = A.filter(x => x.c.owner !== user.id);
-    const mg = runs(), no = mg ? loners() : [], nv = mg ? never() : [], hid = L.find(x => x.c.open && !x.c.listed), q = L.find(x => x.q), g = L.find(x => x.rows.length && x.late), w = L.find(x => x.w), all = (L.length ? L : O).flatMap(x => x.rows);
+    const A = mine.cohorts.map(c => { const rows = ms.filter(m => m.cohort_id === c.id).map(row); return { c, rows, w: subs.filter(s => s.cohort_id === c.id).length, q: rows.filter(quiet).length, avg: rows.length ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / rows.length) : 0, late: !c.plan_start && (!c.goal_unit || (c.goal_date && c.goal_date < today())), bh: rows.filter(r => behind(c, r)).length }; }), L = A.filter(x => x.c.owner === user.id), O = A.filter(x => x.c.owner !== user.id);
+    const mg = runs(), no = mg ? loners() : [], nv = mg ? never() : [], hid = L.find(x => x.c.open && !x.c.listed), q = L.find(x => x.q), g = L.find(x => x.rows.length && x.late), lt = L.find(x => x.bh && !x.q), w = L.find(x => x.w), all = (L.length ? L : O).flatMap(x => x.rows);
     const list = [
       !A.length && { t: 'أنشئ دورتك الأولى', d: 'تحتاجها لتتابع متدرّبيك وتراجع واجباتهم.', act: 'focusnew', b: 'اكتب اسمها' },
       mg && waiting && { n: waiting, t: 'طلبات تسجيل تنتظر موافقتك', h: 'staff', b: 'راجع الطلبات' },
@@ -252,7 +260,8 @@ P.class = () => {
       w && { n: L.reduce((a, x) => a + x.w, 0), t: 'واجبات تنتظر مراجعتك', h: 'class/' + w.c.id, b: 'راجع الواجبات' },
       nv.length && { n: nv.length, t: 'لم يفتحوا المنصة بعد قبولهم', d: 'لا يصلهم إشعار بالقبول. أرسل لهم رسالة.', act: 'golist', v: 'never', b: 'اعرض الأسماء' },
       q && { n: q.q, t: `توقّفوا في «${esc(q.c.name)}»`, d: 'لا نشاط منذ أسبوع، أو لم يبدؤوا منذ ثلاثة أيام.', h: 'class/' + q.c.id, b: 'اعرضهم' },
-      g && { t: `حدّد هدف الأسبوع في «${esc(g.c.name)}»`, d: 'يظهر لكل متدرّب في صفحته الأولى.', h: 'class/' + g.c.id, b: 'حدّد الهدف' },
+      g && { t: `ضع مواعيد «${esc(g.c.name)}»`, d: 'تختار يوم البداية مرة واحدة، فيرى كل متدرّب وحدة الأسبوع وموعدها.', h: 'class/' + g.c.id + '/plan', b: 'ضع الخطة' },
+      lt && { n: lt.bh, t: `متأخرون عن الخطة في «${esc(lt.c.name)}»`, d: 'رسالة قصيرة منك تعيدهم.', h: 'class/' + lt.c.id + '/late', b: 'اعرضهم' },
       hid && { t: `«${esc(hid.c.name)}» لا تظهر للمشتركين`, d: 'اعرضها ليجدها كل مشترك داخل المنصة وينضم بضغطة.', act: 'listc', v: hid.c.id, b: 'اعرضها لهم' }
     ].filter(Boolean);
     return `<div class="nums"><div><b>${new Set(all.map(r => r.id)).size}</b>متدرّبون في الدورات</div><div><b>${all.filter(r => r.idle !== null && r.idle < 7).length}</b>نشطوا هذا الأسبوع</div><div><b>${all.filter(r => r.les).length}</b>بدؤوا الدروس</div><div><b>${all.filter(r => r.units === 8).length}</b>أتمّوا البرنامج</div></div>
@@ -296,21 +305,22 @@ const num = v => Math.max(0, Math.round(Number(v) || 0));
 const row = m => { const r = m.profiles?.reports || {}, idle = r.active_at ? Math.floor((Date.now() - new Date(r.active_at)) / 864e5) : null, q = Object.values(r.quiz || {}).map(num); return { id: m.user_id, name: m.profiles?.name || '', les: num(r.lessons), units: num(r.units), tasks: num(r.tasks), quiz: r.quiz || {}, qn: q.filter(v => v >= PASS).length, pre: r.pre, post: r.post, at: r.active_at, joined: m.joined_at, idle, pct: Math.min(100, Math.round((num(r.lessons) + q.filter(v => v >= PASS).length) / (LN + C.length) * 100)) }; };
 const quiet = r => r.units < 8 && (r.idle === null ? (Date.now() - new Date(r.joined)) / 864e5 >= 3 : r.idle >= 7);
 
-function cohortView(id) {
+function cohortView(id, part) {
   return live('الدورة', 'الدورة', '', async box => {
-    const c = await ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,open,listed,about,trainer:profiles!cohorts_owner_fkey(name)').eq('id', id).maybeSingle());
+    const c = planned(await ask(db.from('cohorts').select('id,owner,name,code,notice,goal_unit,goal_date,plan_start,plan_days,open,listed,about,trainer:profiles!cohorts_owner_fkey(name)').eq('id', id).maybeSingle()));
     if (!c) return '<div class="res bad stack"><p>هذه الدورة غير موجودة، أو لم تعد عضوًا فيها.</p><div class="row"><a class="btn" href="#class">عد إلى الدورات</a></div></div>';
     const h = $('.lead h1'); if (h && box.isConnected) h.textContent = c.name; document.title = `${c.name} | منصة تزكية`;
     const own = c.owner === user.id; if (!own && user.role !== 'developer') { await loadMine(); return learner(c); }
     const [ms, subs, certs, res] = await Promise.all([ask(db.from('members').select(TRAIN).eq('cohort_id', id).order('joined_at')), ask(db.from('submissions').select('user_id,unit,answer,status,feedback,sent_at').eq('cohort_id', id).order('sent_at')), ask(db.from('certs').select('user_id,code').eq('cohort_id', id)), ask(db.from('resources').select(RES).eq('cohort_id', id).order('created_at'))]);
     board = { c, own, rows: ms.map(row), subs, certs, res }; return dash();
-  });
+  }, () => { if (part) $(part === 'plan' ? '#plan' : '#tb')?.scrollIntoView({ block: part === 'plan' ? 'start' : 'center' }); });
 }
 const learner = c => {
   const subs = mine.subs.filter(s => s.cohort_id === c.id), cert = mine.certs.find(x => x.cohort_name === c.name && x.trainer_name === c.trainer?.name), np = APP.nextPart();
   const fresh = new Set(subs.filter(newFb).map(x => x.unit)), nt = newNt(c); setTimeout(() => markSeen(c), 1500);
   return `${c.notice ? `<div class="note"><h3>رسالة المدرّب${nt ? ' <span class="pill sent">جديدة</span>' : ''}</h3><p class="pre">${esc(c.notice)}</p></div>` : ''}
   <div class="split"><section class="panel stack"><h2>محطتك التالية</h2><p>المدرّب: ${esc(c.trainer?.name)}</p>${goal(c) ? `<p><b>${goal(c)}</b>${full(C[c.goal_unit - 1]) ? '، وقد أتممته' : ''}</p>` : ''}<a class="btn big" href="#${np ? np.h : 'cert'}">${np ? 'أكمل: ' + np.t : 'افتح شهادتك'}</a></section>
+  ${c.plan_start ? `<section class="panel stack"><h2>خطة الدورة</h2>${planList(c, (u, d, now) => full(u) ? '<span class="pill ok">أتممتها</span>' : now ? `<span class="pill sent">${left(d)}</span>` : d < today() ? '<span class="pill redo">لم تكتمل</span>' : '')}</section>` : ''}
   <section class="panel stack"><h2>واجباتي في الدورة</h2><ul class="links">${C.map(u => { const s = subs.find(x => x.unit === u.id); return `<li><a href="#t/${u.id}">${u.id}. ${u.name}${s ? pill(s.status) : '<span class="pill">لم يُسلَّم</span>'}</a>${s?.feedback ? `<p class="fbk"><b>ملاحظة المدرّب:</b> ${esc(s.feedback)}${fresh.has(u.id) ? ' <span class="pill sent">جديدة</span>' : ''}</p>` : ''}</li>`; }).join('')}</ul></section></div>
   ${(L => L.length ? `<h2>مكتبة الدورة</h2>${APP.library(L)}` : '')((mine.res || []).filter(r => r.cohort_id === c.id))}
   ${cert ? `<div class="cheer">${lamp(1)}<div><h2>اعتمد مدرّبك شهادتك</h2><p>رقم التحقق: <bdi>${esc(cert.code)}</bdi></p><p><a href="#cert">افتح الشهادة</a></p></div></div>` : ''}
@@ -318,10 +328,10 @@ const learner = c => {
 };
 ACT.leavec = async b => { if (!(await sure('تُحذف واجباتك المسلَّمة في هذه الدورة، ولن يرى المدرّب تقدّمك بعدها. تقدّمك في الدروس يبقى لك. هل تغادر؟'))) return; try { await ask(db.from('members').delete().eq('cohort_id', b.dataset.id).eq('user_id', user.id)); await loadMine(); toast('غادرت الدورة'); go('class'); } catch (e) { toast(say(e)); } };
 
-const FILTERS = { all: ['الكل', () => true], none: ['لم يبدؤوا', r => !r.les], quiet: ['توقّفوا', quiet], wait: ['بانتظار المراجعة', r => board.subs.some(s => s.user_id === r.id && s.status === 'sent')], fin: ['أتمّوا البرنامج', r => r.units === 8] };
+const FILTERS = { all: ['الكل', () => true], none: ['لم يبدؤوا', r => !r.les], quiet: ['توقّفوا', quiet], late: ['متأخرون عن الخطة', r => behind(board.c, r)], wait: ['بانتظار المراجعة', r => board.subs.some(s => s.user_id === r.id && s.status === 'sent')], fin: ['أتمّوا البرنامج', r => r.units === 8] };
 const table = () => {
   const rows = board.rows.filter(FILTERS[filter][1]), cid = board.c.id;
-  return rows.length ? `<div class="tbl st people"><table><thead><tr><th scope="col">المتدرّب</th><th scope="col">التقدّم</th><th scope="col">الاختبارات</th><th scope="col">القياس</th><th scope="col">آخر نشاط</th></tr></thead><tbody>${rows.map(r => `<tr><th scope="row"><a class="who" href="#class/${cid}/${r.id}">${av(r.name)}${esc(r.name)}</a></th><td data-l="التقدّم"><div class="pg"><div class="bar"><i style="width:${r.pct}%"></i></div><b>${r.pct}%</b></div></td><td data-l="الاختبارات">${r.qn} من 8</td><td data-l="القياس">${r.pre ? num(r.pre) + (r.post ? ' ثم ' + num(r.post) : '') : 'لم يقِس'}</td><td data-l="آخر نشاط">${r.at ? when(r.at) : 'لم يبدأ'}${quiet(r) ? ' <span class="pill redo">توقّف</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">لا يوجد أحد في هذه القائمة.</p>';
+  return rows.length ? `<div class="tbl st people"><table><thead><tr><th scope="col">المتدرّب</th><th scope="col">التقدّم</th><th scope="col">الاختبارات</th><th scope="col">القياس</th><th scope="col">آخر نشاط</th></tr></thead><tbody>${rows.map(r => `<tr><th scope="row"><a class="who" href="#class/${cid}/${r.id}">${av(r.name)}${esc(r.name)}</a></th><td data-l="التقدّم"><div class="pg"><div class="bar"><i style="width:${r.pct}%"></i></div><b>${r.pct}%</b></div></td><td data-l="الاختبارات">${r.qn} من 8</td><td data-l="القياس">${r.pre ? num(r.pre) + (r.post ? ' ثم ' + num(r.post) : '') : 'لم يقِس'}</td><td data-l="آخر نشاط">${r.at ? when(r.at) : 'لم يبدأ'}${quiet(r) ? ' <span class="pill redo">توقّف</span>' : behind(board.c, r) ? ' <span class="pill sent">متأخر</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">لا يوجد أحد في هذه القائمة.</p>';
 };
 const insight = rows => {
   const D = C.map(u => { const q = rows.map(r => r.quiz[u.id]).filter(v => v != null).map(num); return { u, n: q.length, ok: q.filter(v => v >= PASS).length, avg: q.length ? q.reduce((a, v) => a + v, 0) / q.length : 0 }; }), hard = D.filter(d => d.n).sort((a, b) => a.avg - b.avg)[0];
@@ -329,16 +339,17 @@ const insight = rows => {
 };
 const dash = () => {
   const { c, own, rows, subs } = board, wait = subs.filter(s => s.status === 'sent'), n = rows.length, avg = n ? Math.round(rows.reduce((a, r) => a + r.pct, 0) / n) : 0, nm = id => rows.find(r => r.id === id)?.name || '';
-  if (filter === 'wait' && !wait.length) filter = 'all';
+  if ((filter === 'wait' && !wait.length) || (filter === 'late' && !c.plan_start)) filter = 'all';
   const invite = `<section class="panel stack invite"><h2>ادعُ متدرّبيك</h2><p class="mut">أرسل الرابط. من يسجّل منه يصلك طلبه، وبعد موافقتك يُضاف إلى هذه الدورة مباشرة.</p><output class="bigcode" dir="ltr">${c.code}</output><div class="row"><button class="btn" data-act="invcopy">انسخ رابط الدعوة</button><button class="btn line" data-act="invshare">أرسل دعوة</button></div></section>`;
-  const manage = `<form class="panel stack" data-form="cohort"><h2>رسالة الدورة وهدفها</h2><label class="f">رسالة تظهر لكل المتدرّبين<textarea name="notice" maxlength="1000" class="short">${esc(c.notice)}</textarea></label><div class="two"><label class="f">الهدف القادم<select name="unit"><option value="">بلا هدف</option>${C.map(u => `<option value="${u.id}"${u.id === c.goal_unit ? ' selected' : ''}>${u.id}. ${u.name}</option>`).join('')}</select></label>${F('حتى تاريخ', 'date', 'date', `value="${esc(c.goal_date || '')}"`)}</div>${err}<div class="row"><button class="btn">احفظ الرسالة والهدف</button>${(c.goal_unit || 0) < 8 ? `<button type="button" class="btn line" data-act="nextgoal">${c.goal_unit ? 'الوحدة التالية' : 'الوحدة الأولى'} خلال أسبوع</button>` : ''}</div></form>`;
+  const manage = `<form class="panel stack" data-form="cohort"><h2>${c.plan_start ? 'رسالة الدورة' : 'رسالة الدورة وهدفها'}</h2><label class="f">رسالة تظهر لكل المتدرّبين<textarea name="notice" maxlength="1000" class="short">${esc(c.notice)}</textarea></label>${c.plan_start ? '' : `<div class="two"><label class="f">الهدف القادم<select name="unit"><option value="">بلا هدف</option>${C.map(u => `<option value="${u.id}"${u.id === c.goal_unit ? ' selected' : ''}>${u.id}. ${u.name}</option>`).join('')}</select></label>${F('حتى تاريخ', 'date', 'date', `value="${esc(c.goal_date || '')}"`)}</div>`}${err}<div class="row"><button class="btn">${c.plan_start ? 'احفظ الرسالة' : 'احفظ الرسالة والهدف'}</button>${!c.plan_start && (c.goal_unit || 0) < 8 ? `<button type="button" class="btn line" data-act="nextgoal">${c.goal_unit ? 'الوحدة التالية' : 'الوحدة الأولى'} خلال أسبوع</button>` : ''}</div></form>`;
+  const plan = `<section class="panel stack" id="plan"><h2>خطة الدورة</h2>${c.plan_start ? `<p class="mut">يرى كل متدرّب وحدته الحالية وموعدها في صفحته الأولى.</p>${planList(c, u => `<span class="pill">أتمّها ${rows.filter(r => r.units >= u.id).length} من ${n}</span>`)}` : '<p class="mut">اختر يوم البداية، وتوزّع المنصة الوحدات الثماني على المواعيد.</p>'}<form class="stack" data-form="plan"><div class="two">${F('يوم البداية', 'start', 'date', `required value="${esc(c.plan_start || today())}"`)}<label class="f">مدة كل وحدة<select name="days">${[[4, '4 أيام'], [7, 'أسبوع'], [10, '10 أيام'], [14, 'أسبوعان']].map(([v, t]) => `<option value="${v}"${v === (c.plan_start ? c.plan_days : 7) ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>${err}<div class="row"><button class="btn">${c.plan_start ? 'عدّل الخطة' : 'ابدأ الخطة'}</button>${c.plan_start ? '<button type="button" class="btn text" data-act="noplan">أوقف الخطة</button>' : ''}</div></form></section>`;
   const show = `<form class="panel stack" data-form="show"><h2>عرضها داخل المنصة</h2><label class="opt"><input type="checkbox" name="listed"${c.listed ? ' checked' : ''}><span>اعرضها لمشتركي المنصة<br><small class="mut">ينضم إليها أي مشترك مقبول دون رمز.</small></span></label><label class="f">وصف قصير يراه المشتركون<textarea name="about" maxlength="300" class="short">${esc(c.about)}</textarea></label>${c.open ? '' : '<p class="mut">التسجيل مغلق، فلا تظهر الدورة حتى تفتحه من إعدادات الدورة.</p>'}${err}<button class="btn">احفظ العرض</button></form>`;
   return `${own ? '' : `<p>المدرّب: <b>${esc(c.trainer?.name)}</b>. ترى التقدّم وتراجع الواجبات، وتبقى إعدادات الدورة وشهاداتها لمدرّبها.</p>`}${n ? `<div class="nums"><div><b>${n}</b>المتدرّبون</div><div><b>${rows.filter(r => r.idle !== null && r.idle < 7).length}</b>نشطوا هذا الأسبوع</div><div><b>${avg}%</b>متوسط التقدّم</div><div><b>${wait.length}</b>واجبات تنتظرك</div></div>` : ''}
   ${n ? '' : own ? invite : '<p class="mut">لا متدرّبين في هذه الدورة بعد.</p>'}
   ${wait.length ? `<h2>واجبات تنتظر مراجعتك</h2>${wait.slice(0, 10).map(s => review(s, nm(s.user_id))).join('')}${wait.length > 10 ? `<p class="mut">تظهر أقدم عشرة. يظهر الباقي بعد مراجعتها.</p>` : ''}` : ''}
-  ${n ? `<div class="head2"><h2>المتدرّبون</h2><div class="row"><button class="btn line" data-act="groupmsg">جهّز رسالة للمجموعة</button><button class="btn text" data-act="csv">نزّل جدول Excel</button></div></div><div class="chips" role="group" aria-label="تصفية">${Object.entries(FILTERS).map(([k, f]) => `<button data-act="filt" data-f="${k}" aria-pressed="${filter === k}">${f[0]} (${rows.filter(f[1]).length})</button>`).join('')}</div><div id="tb">${table()}</div>${insight(rows)}` : ''}
+  ${n ? `<div class="head2"><h2>المتدرّبون</h2><div class="row"><button class="btn line" data-act="groupmsg">جهّز رسالة للمجموعة</button><button class="btn text" data-act="csv">نزّل جدول Excel</button></div></div><div class="chips" role="group" aria-label="تصفية">${Object.entries(FILTERS).filter(([k]) => k !== 'late' || c.plan_start).map(([k, f]) => `<button data-act="filt" data-f="${k}" aria-pressed="${filter === k}">${f[0]} (${rows.filter(f[1]).length})</button>`).join('')}</div><div id="tb">${table()}</div>${insight(rows)}` : ''}
   ${own ? APP.libraryEdit(board.res) : board.res.length ? `<h2>مكتبة الدورة</h2>${APP.library(board.res)}` : ''}
-  ${own ? `<div class="split"><div class="stack">${show}${n ? invite : ''}</div>${manage}</div>
+  ${own ? `<div class="split"><div class="stack">${show}${n ? invite : ''}</div><div class="stack">${plan}${manage}</div></div>
   <details class="panel"><summary><b>إعدادات الدورة</b></summary><div class="stack"><form class="stack" data-form="rename">${F('اسم الدورة', 'name', 'text', `maxlength="80" minlength="2" required value="${esc(c.name)}"`)}${err}<button class="btn line">احفظ الاسم</button></form><p>${c.open ? 'التسجيل مفتوح لكل من عنده الرمز.' : 'التسجيل مغلق، ولن ينضم أحد جديد.'}</p><div class="row"><button class="btn line" data-act="openc">${c.open ? 'أغلق التسجيل' : 'افتح التسجيل'}</button><button class="btn danger" data-act="delc">احذف الدورة</button></div></div></details>` : ''}`;
 };
 const review = (s, name) => `<form class="panel stack rev" data-form="review" data-u="${s.user_id}" data-n="${s.unit}"><p><b>${esc(name)}</b>، ${C[s.unit - 1].name} ${pill(s.status)} <span class="mut">${when(s.sent_at)}</span></p><p class="mut">${C[s.unit - 1].task}</p><blockquote class="ansq pre">${esc(s.answer)}</blockquote><label class="f">ملاحظتك للمتدرّب<textarea name="feedback" maxlength="2000" class="short">${esc(s.feedback)}</textarea></label>${err}<div class="row"><button class="btn" name="st" value="ok">اقبل الواجب</button><button class="btn line" name="st" value="redo">اطلب إعادة المحاولة</button></div></form>`;
@@ -350,7 +361,9 @@ FORM.review = async (d, f, e) => {
   catch (x) { show(say(x)); bs.forEach(b => b.disabled = false); }
 };
 const upd = async (o, msg) => { await ask(db.from('cohorts').update(o).eq('id', board.c.id)); toast(msg); render(true); };
-FORM.cohort = remote(d => upd({ notice: val(d, 'notice'), goal_unit: +d.get('unit') || null, goal_date: d.get('unit') && d.get('date') || null }, 'حُفظت الرسالة والهدف'));
+FORM.plan = remote(d => upd({ plan_start: val(d, 'start'), plan_days: +d.get('days') }, 'وُضعت المواعيد، وتظهر الآن لكل المتدرّبين'));
+ACT.noplan = async () => { if (await sure('تختفي المواعيد من صفحات المتدرّبين، ويبقى تقدّمهم كما هو. هل توقف الخطة؟')) upd({ plan_start: null, goal_unit: null, goal_date: null }, 'أُوقفت الخطة').catch(e => toast(say(e))); };
+FORM.cohort = remote(d => board.c.plan_start ? upd({ notice: val(d, 'notice') }, 'حُفظت الرسالة') : upd({ notice: val(d, 'notice'), goal_unit: +d.get('unit') || null, goal_date: d.get('unit') && d.get('date') || null }, 'حُفظت الرسالة والهدف'));
 const addRes = async (d, o) => { await ask(db.from('resources').insert({ cohort_id: board.c.id, unit: +d.get('unit') || null, title: val(d, 'title'), ...o })); toast('أُضيف إلى مكتبة الدورة'); render(true); };
 FORM.reslink = remote(async d => { const url = val(d, 'url'), p = APP.parseLink(url); if (!p) throw { code: 'bad_url' }; await addRes(d, { kind: p.kind, url: new URL(url).href.replace(/'/g, '%27') }); });
 FORM.ref = remote(d => APP.formRef(d));
@@ -504,26 +517,46 @@ APP.today = () => {
   const redo = my.find(s => s.status === 'redo'), hw = c && C.find(x => full(x) && !my.some(s => s.unit === x.id)), nm = esc(firstName(S.name || ''));
   const list = [
     redo && { t: `عدّل واجب «${C[redo.unit - 1].name}»`, d: esc(redo.feedback.length > 90 ? redo.feedback.slice(0, 90) + '…' : redo.feedback), h: 't/' + redo.unit, b: 'عدّل الواجب' },
-    !S.pre && { t: 'قِس نفسك قبل أن تبدأ', d: 'عشر عبارات قصيرة، وتقارن النتيجة في نهاية البرنامج.', h: 'measure', b: 'ابدأ القياس' },
-    np && { t: np.t, d: `الوحدة ${u.id}: ${u.name}`, h: np.h, b: st.on ? 'أكمل' : 'ابدأ الدرس' },
-    hw && { t: `سلّم واجب «${hw.name}»`, d: 'أتممت الوحدة، وبقي أن يقرأ مدرّبك واجبك.', h: 't/' + hw.id, b: 'افتح الواجب' },
+    np && { t: np.t, d: `الوحدة ${u.id}: ${u.name}${!st.on ? '، دقائق قليلة' : ''}`, h: np.h, b: st.on ? 'أكمل' : 'ابدأ الدرس' },
+    !S.pre && { t: 'قِس نفسك', d: 'عشر عبارات قصيرة، وتقارن النتيجة في نهاية البرنامج.', h: 'measure', b: 'ابدأ القياس' },
+    hw && np?.h !== 't/' + hw.id && { t: `سلّم واجب «${hw.name}»`, d: 'أتممت الوحدة، وبقي أن يقرأ مدرّبك واجبك.', h: 't/' + hw.id, b: 'افتح الواجب' },
     st.due && { n: st.due, t: 'بطاقات حان موعد مراجعتها', h: 'cards', b: 'راجعها' },
     !np && !S.post && { t: 'قِس نفسك مرة ثانية', d: 'لترى ما تغيّر منذ البداية.', h: 'measure', b: 'ابدأ القياس' },
     st.on && { t: 'حاسب نفسك الليلة', d: st.day ? `وضعت ${st.day} من 10 علامات` : 'عشر علامات قبل النوم.', done: st.day > 0, h: 'journal', b: 'افتح الدفتر' }
   ].filter(Boolean);
   const gu = c?.goal_unit && C[c.goal_unit - 1];
   return { h: nm ? `أهلًا ${nm}` : 'أهلًا بك', p: m.approved === false ? 'طلبك قيد المراجعة، والدروس مفتوحة لك من الآن.' : c ? `أنت في «${esc(c.name)}» مع ${esc(c.trainer?.name || 'مدرّبك')}.` : 'حسابك مفعّل، والدروس مفتوحة لك.', title: st.on ? 'خطواتك اليوم' : 'ابدأ من هنا', list,
-    side: m.approved === false ? '<div class="note"><h3>بانتظار الموافقة</h3><p>يراجع المسؤول طلبك. ما تنجزه الآن محفوظ في هذا الجهاز، ويُحفظ في حسابك بعد القبول.</p></div>'
+    side: (m.approved === false ? '<div class="note"><h3>بانتظار الموافقة</h3><p>يراجع المسؤول طلبك. ما تنجزه الآن محفوظ في هذا الجهاز، ويُحفظ في حسابك بعد القبول.</p></div>'
       : !c && offers() ? offers()
       : !c ? '<div class="note"><h3>لست في دورة بعد</h3><p>أخبر مدرّبك ليضيفك، أو اكتب رمز الدورة.</p><p><a href="#join">اكتب رمز الدورة</a></p></div>'
-      : `${c.notice ? `<div class="note"><h3>رسالة المدرّب${newNt(c) ? ' <span class="pill sent">جديدة</span>' : ''}</h3><p class="pre">${esc(c.notice)}</p></div>` : ''}<section class="panel stack"><h2>${gu ? 'هدف الدورة' : esc(c.name)}</h2>${gu ? `<p><b>${gu.name}</b>${full(gu) ? '. أتممته' : c.goal_date ? `، ${left(c.goal_date)}` : ''}</p>` : '<p class="mut">تجد هنا رسائل مدرّبك وهدف الأسبوع.</p>'}<a class="btn line" href="#class">افتح دورتي${unseen() ? ` (${unseen()} جديد)` : ''}</a></section>` };
+      : `${c.notice ? `<div class="note"><h3>رسالة المدرّب${newNt(c) ? ' <span class="pill sent">جديدة</span>' : ''}</h3><p class="pre">${esc(c.notice)}</p></div>` : ''}<section class="panel stack"><h2>${c.plan_start ? 'وحدة الدورة الآن' : gu ? 'هدف الدورة' : esc(c.name)}</h2>${gu ? `<p><b>${gu.name}</b>${full(gu) ? '. أتممته' : c.goal_date ? `، ${left(c.goal_date)}` : ''}</p>${c.plan_start && !full(gu) && u && u.id < gu.id ? `<p class="mut">أنت الآن في «${u.name}». لا بأس، درس في اليوم يكفي لتلحق بالدورة.</p>` : ''}` : '<p class="mut">تجد هنا رسائل مدرّبك وهدف الأسبوع.</p>'}<a class="btn line" href="#class">افتح دورتي${unseen() ? ` (${unseen()} جديد)` : ''}</a></section>`) + remindBox() };
+};
+
+/* تذكير يومي من تقويم الهاتف: لا خادم ولا أذونات */
+const remindBox = () => APP.S.remind ? '' : '<section class="panel stack" id="remind"><h2>تذكير كل يوم</h2><p class="mut">اختر الوقت الذي يناسبك، ويذكّرك تقويم هاتفك بدرس اليوم.</p><div class="row"><button class="btn line" data-act="remind">أضف التذكير</button><button class="btn text" data-act="noremind">لا أحتاجه</button></div></section>';
+ACT.noremind = () => { APP.S.remind = 1; store(); $('#remind')?.remove(); };
+ACT.remind = async () => {
+  let t = '20:00'; const r = modal(`<h2>متى نذكّرك؟</h2><label class="f">الوقت<input type="time" id="rtime" value="${t}" required></label><p class="mut">يُضاف موعد يومي لمدة شهرين. تغيّره أو تحذفه من التقويم متى شئت.</p><div class="row"><button class="btn" value="ics">تقويم الآيفون</button><button class="btn" value="g">تقويم Google</button><button class="btn text" value="">أغلق</button></div>`);
+  $('#rtime').addEventListener('input', e => { if (e.target.value) t = e.target.value; });
+  const v = await r; if (!v) return;
+  const d = new Date(), [h, m] = t.split(':').map(Number); d.setHours(h, m, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1);
+  const f = x => dkey(x).replace(/-/g, '') + 'T' + String(x.getHours()).padStart(2, '0') + String(x.getMinutes()).padStart(2, '0') + '00', a = f(d), b = f(new Date(+d + 6e5)), title = 'درس اليوم في منصة تزكية', rule = 'RRULE:FREQ=DAILY;COUNT=60';
+  if (v === 'g') open('https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${a}/${b}`, recur: rule, details: SITE }), '_blank', 'noopener');
+  else { const u = URL.createObjectURL(new Blob([['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//tazkiya//AR', 'BEGIN:VEVENT', `UID:${APP.S.id}-daily@tazkiya`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${a}`, `DTEND:${b}`, rule, `SUMMARY:${title}`, `URL:${SITE}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${title}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')], { type: 'text/calendar;charset=utf-8' })); dl(u, 'tazkiya.ics'); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+  APP.S.remind = 1; store(); $('#remind')?.remove(); toast('أكمل الإضافة من التقويم');
 };
 
 /* تسليم الواجب من صفحة الوحدة */
+APP.canHand = () => learning().length === 1;
+APP.hand = async (id, b) => {
+  const a = (APP.S.task[id] || '').trim(), c = learning()[0]; if (!a) return toast('اكتب إجابتك أولًا'); if (!c) return render(true);
+  const s = mine.subs.find(x => x.cohort_id === c.id && x.unit === +id); if (s && s.answer === a) return toast(s.status === 'redo' ? 'عدّل إجابتك أولًا، ثم سلّمها' : 'هذه الإجابة مسلَّمة بالفعل');
+  b.disabled = true; try { await ask(db.rpc('submit_task', { p_cohort: c.id, p_unit: +id, p_answer: a })); await loadMine(); toast('سُلّم الواجب إلى مدرّبك'); render(true); } catch (e) { b.disabled = false; toast('إجابتك محفوظة. ' + say(e)); }
+};
 APP.taskExtra = id => {
   const cs = learning(); if (!cs.length) return '';
   const a = (APP.S.task[id] || '').trim();
-  return `<section class="stack" id="handin">${cs.map(c => { const s = mine.subs.find(x => x.cohort_id === c.id && x.unit === +id), same = s && s.answer === a; return `<div class="panel stack"><h2>${esc(c.name)}</h2>${s ? `<p>${pill(s.status)}</p>` : '<p class="mut">لم تسلّم هذا الواجب بعد.</p>'}${s?.feedback ? `<p class="fbk pre"><b>ملاحظة المدرّب:</b> ${esc(s.feedback)}</p>` : ''}${!a ? '<p class="mut">اكتب إجابتك واحفظها أولًا، ثم سلّمها.</p>' : same && s.status !== 'redo' ? '' : same ? '<p class="mut">عدّل إجابتك واحفظها، ثم سلّمها من جديد.</p>' : `<button class="btn" data-act="handin" data-c="${c.id}" data-n="${id}">${s ? 'سلّم الإجابة المعدّلة' : 'سلّم الواجب إلى مدرّبك'}</button>`}</div>`; }).join('')}</section>`;
+  return `<section class="stack" id="handin">${cs.map(c => { const s = mine.subs.find(x => x.cohort_id === c.id && x.unit === +id), same = s && s.answer === a; return `<div class="panel stack"><h2>${esc(c.name)}</h2>${s ? `<p>${pill(s.status)}</p>` : '<p class="mut">لم تسلّم هذا الواجب بعد.</p>'}${s?.feedback ? `<p class="fbk pre"><b>ملاحظة المدرّب:</b> ${esc(s.feedback)}</p>` : ''}${cs.length === 1 ? '' : !a ? '<p class="mut">اكتب إجابتك واحفظها أولًا، ثم سلّمها.</p>' : same && s.status !== 'redo' ? '' : same ? '<p class="mut">عدّل إجابتك واحفظها، ثم سلّمها من جديد.</p>' : `<button class="btn" data-act="handin" data-c="${c.id}" data-n="${id}">${s ? 'سلّم الإجابة المعدّلة' : 'سلّم الواجب إلى مدرّبك'}</button>`}</div>`; }).join('')}</section>`;
 };
 ACT.handin = async b => {
   const ta = $('[data-form=task] textarea'), id = b.dataset.n; if (ta && ta.value.trim() !== (APP.S.task[id] || '').trim()) return toast('عندك تعديل لم يُحفظ. احفظ الواجب أولًا');
