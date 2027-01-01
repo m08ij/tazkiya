@@ -7,10 +7,29 @@ const opt = { auth: { persistSession: false, autoRefreshToken: false } }, db = c
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const out = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const REFS = "https://m08ij.github.io/tazkiya/data/refs.json", DAILY = 10;
-// مجموعات تُجرَّب بالترتيب، وكلها مجانية
-const MODELS = [["google/gemma-4-31b-it:free", "z-ai/glm-5.3:free", "google/gemma-4-26b-a4b-it:free"], ["openrouter/free"]];
 
-type Ref = { t: string; h: string; x: string };
+/* اختيار النموذج: من القائمة الحية للنماذج المجانية، حسب جودة العربية ثم السرعة والثبات المقيسين هنا */
+type Model = { id: string; think: boolean };
+const GOOD: [RegExp, number][] = [[/gemma-4-31b/, 10], [/gemma-[4-9]/, 9], [/glm-[5-9]/, 8], [/nemotron-3-ultra/, 7.5], [/qwen|deepseek/, 7.5], [/gpt-oss-120b|llama|mistral/, 6.5], [/nemotron-3\.5-super/, 6.5]], SKIP = /^~|^openrouter\/|coder|code|guard|safety|toolcall|nano|lightning|embed|[-:]\d(\.\d)?b/;
+const BASE: Model[] = [{ id: "google/gemma-4-31b-it:free", think: false }, { id: "google/gemma-4-26b-a4b-it:free", think: false }, { id: "z-ai/glm-5.3:free", think: true }];
+let list: { at: number; m: Model[] } | null = null;
+async function models(): Promise<Model[]> {
+  if (!list || Date.now() - list.at > 21600000) {
+    try {
+      const r = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(4000) }), d = (await r.json()).data as any[];
+      const m = d.filter((x) => x.id.endsWith(":free") && +x.pricing?.prompt === 0 && +x.pricing?.completion === 0 && x.context_length >= 30000 && !SKIP.test(x.id)).map((x) => ({ id: x.id, think: !!x.reasoning?.mandatory }));
+      list = { at: Date.now(), m: m.length ? m : BASE };
+    } catch { list = { at: Date.now() - 21000000, m: list?.m ?? BASE }; }
+  }
+  const { data } = await db.from("ai_models").select("id,rate,ms,at").limit(100), st = new Map((data || []).map((x: any) => [x.id, x]));
+  // نتيجة قديمة تفقد أثرها بعد ست ساعات، فيأخذ النموذج فرصة جديدة
+  const score = (m: Model) => { const x = st.get(m.id), old = !x || Date.now() - +new Date(x.at) > 21600000; return (GOOD.find(([k]) => k.test(m.id))?.[1] ?? 4) + (old ? 0 : (x.rate - .8) * 8 - Math.max(0, x.ms - 6000) / 4000) - (m.think ? .5 : 0); };
+  return [...list.m].sort((a, b) => score(b) - score(a));
+}
+const learn = async (id: string, ok: boolean, ms: number) => { const { data: x } = await db.from("ai_models").select("rate,ms").eq("id", id).maybeSingle(); await db.from("ai_models").upsert({ id, rate: (x?.rate ?? .8) * .7 + (ok ? .3 : 0), ms: Math.round(ok ? (x?.ms ?? ms) * .6 + ms * .4 : x?.ms ?? 6000), at: new Date().toISOString() }); };
+
+type Ref = { t: string; h: string; x: string; scan?: boolean; book?: boolean };
+type Db = { n: number; df: Record<string, number>; pages: { id: string; n: number; title: string; author: string; shift: number; scan: boolean; x: string }[] };
 let cache: { at: number; refs: Ref[] } | null = null;
 async function course(): Promise<Ref[]> {
   if (cache && Date.now() - cache.at < 600000) return cache.refs;
@@ -23,16 +42,22 @@ const plain = (s: string) => s.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-
 const STOP = new Set("من في على الى عن ما ماذا هل كيف لماذا متى اين هو هي هذا هذه ذلك تلك التي الذي الذين ان او ثم لا لم لن قد كان كانت يكون مع كل بين اي اذا عند بعد قبل حتى انا نحن انت له لها به بها فيه فيها شو ليش ايش وش يعني بس عشان شيء اريد ممكن قال قول حديث ايه اشرح معني الفرق فرق اليوم اكتب سعر".split(" "));
 const stem = (w: string) => { let s = w.replace(/^(وال|بال|فال|كال|لل|ال)(?=.{3})/, ""); s = s.replace(/^[وفبلك](?=.{4})/, ""); return s.replace(/(هما|كما|هم|ها|نا|ات|ون|ين|ه|ي|ك)$/, (m, _g, i) => i >= 3 ? "" : m); };
 const words = (s: string) => plain(s).split(/[^\u0621-\u064Aa-zA-Z0-9]+/).filter((w) => w.length > 1 && !STOP.has(w)).map(stem).filter((w) => w.length > 1 && !STOP.has(w));
-function search(refs: Ref[], q: string, n = 7): Ref[] {
-  const docs = refs.map((r) => words(r.t + " " + r.t + " " + r.x)), avg = docs.reduce((a, d) => a + d.length, 0) / Math.max(1, docs.length), Q = [...new Set(words(q))];
-  const idf = new Map(Q.map((w) => { const df = docs.filter((d) => d.includes(w)).length; return [w, df ? Math.log(1 + (docs.length - df + .5) / (df + .5)) : 0]; }));
-  return refs.map((r, i) => ({ r, s: Q.reduce((a, w) => { const f = docs[i].filter((x) => x === w).length; return a + idf.get(w)! * f * 2.2 / (f + 1.2 * (.25 + .75 * docs[i].length / avg)); }, 0) })).filter((x) => x.s > 1.2).sort((a, b) => b.s - a.s).slice(0, n).map((x) => x.r);
+const query = (q: string) => [...new Set(words(q))].slice(0, 24);
+/* BM25 على الدروس والنصوص وصفحات المراجع معًا */
+function search(refs: Ref[], q: string, lib: Db, n = 6): Ref[] {
+  const all = [...refs, ...lib.pages.map((p) => ({ t: `${p.title}، ${p.author}، ص ${p.n + p.shift}`, h: "refs/" + p.id, x: p.x, scan: p.scan, book: true }))], Q = query(q);
+  const docs = all.map((r: Ref) => words(r.book ? r.x : r.t + " " + r.t + " " + r.x)), avg = docs.reduce((a, d) => a + d.length, 0) / Math.max(1, docs.length), N = refs.length + lib.n;
+  const idf = new Map(Q.map((w) => { let df = lib.df[w] || 0; for (let i = 0; i < refs.length; i++) if (docs[i].includes(w)) df++; return [w, df ? Math.log(1 + (N - df + .5) / (df + .5)) : 0]; }));
+  const hit = all.map((r, i) => ({ r, s: Q.reduce((a, w) => { const f = docs[i].filter((x) => x === w).length; return a + idf.get(w)! * f * 2.2 / (f + 1.2 * (.25 + .75 * docs[i].length / avg)); }, 0) })).filter((x) => x.s > 1.2).sort((a, b) => b.s - a.s);
+  // لا تطغى صفحات الكتب على الدروس ولا العكس
+  let book = 0, own = 0; return hit.filter(({ r }) => r.book ? ++book <= 4 : ++own <= 4).slice(0, n).map((x) => x.r);
 }
 
 const RULES = `أنت مساعد منصة تدريبية في تزكية النفس. أجب عن سؤال المتدرّب من المقتطفات المرقّمة فقط.
 - لا تضف أي معلومة أو آية أو حديث أو حكم من عندك، ولو كنت متأكدًا منها.
 - ضع بعد كل معلومة رقم المقتطف الذي أخذتها منه، هكذا: [1].
 - انقل الآيات والأحاديث وأقوال العلماء حرفيًا كما في المقتطف، أو لا تنقلها.
+- المقتطف الموسوم (كتاب مصوّر) قد تكون فيه أخطاء حروف. اشرح معناه بلغتك واذكر رقمه، ولا تنقل منه آية ولا حديثًا ولا نصًا بين علامتي تنصيص.
 - إذا لم تجد الجواب في المقتطفات فاكتب كلمة واحدة فقط: لايوجد
 - لا تُفتِ في الحلال والحرام في حالة شخصية. قل إن هذا يُسأل عنه عالم موثوق.
 - اكتب بعربية واضحة ومختصرة، في فقرة إلى ثلاث فقرات قصيرة، بلا عناوين ولا رموز تنسيق.
@@ -44,24 +69,34 @@ function check(raw: string, ctx: Ref[]): string | "none" | null {
   if (/^لا ?يوجد\.?$/.test(a)) return "none";
   const cited = [...a.matchAll(/\[(\d+)\]/g)].map((m) => +m[1]);
   if (!cited.length || cited.some((n) => n < 1 || n > ctx.length) || a.length < 15 || /[\u3040-\u9FFF\u0400-\u04FF]/.test(a)) return null;
-  const flat = (s: string) => plain(s).replace(/[^\u0621-\u064A]+/g, " ").trim(), all = flat(ctx.map((c) => c.x).join(" "));
+  const flat = (s: string) => plain(s).replace(/[^\u0621-\u064A]+/g, " ").trim(), all = flat(ctx.filter((c) => !c.scan).map((c) => c.x).join(" "));
+  // ما يُنسب إلى القرآن أو السنة يجب أن يوجد بنصه في مقتطف سليم، ولو بلا أقواس
+  for (const m of a.matchAll(/(?:تعالى|عز وجل|وسلم|ﷺ)\s*[:：]\s*([^.\n\[]{8,})/g)) if (!all.includes(flat(m[1]).split(" ").slice(0, 4).join(" "))) return null;
   for (const m of a.matchAll(/﴿([^﴾]+)﴾|«([^»]+)»|"([^"]+)"|“([^”]+)”/g)) { const t = flat(m[1] || m[2] || m[3] || m[4]); if ((m[1] || t.split(" ").length > 4) && !all.includes(t)) return null; }
   return a.slice(0, 3000);
 }
 
 async function complete(key: string, messages: unknown[], ctx: Ref[]) {
-  let busy = false;
-  for (const models of MODELS) {
+  let busy = false; const M = await models(), fast = M.filter((m) => !m.think).slice(0, 3), deep = M.filter((m) => m.think).slice(0, 2);
+  // إن فشلت المجموعة السريعة تُجرَّب النماذج التي تفكّر قبل الجواب
+  for (const g of [fast, deep]) {
+    if (!g.length) continue; const t0 = Date.now(); let id = g[0].id;
     try {
-      const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(45000), headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(models.length > 1 ? { models } : { model: models[0] }), messages, temperature: 0.2, max_tokens: 3000, reasoning: { effort: "low", exclude: true }, provider: { max_price: { prompt: 0, completion: 0 } } }) });
+      const r = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(g === fast ? 25000 : 45000), headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+        body: JSON.stringify({ models: g.map((m) => m.id), messages, temperature: 0.2, max_tokens: g === fast ? 1000 : 3000, reasoning: g === fast ? { enabled: false } : { effort: "low", exclude: true }, provider: { sort: "latency", max_price: { prompt: 0, completion: 0 } } }) });
       if (r.status === 401 || r.status === 403) return { error: "key" };
-      if (!r.ok) { busy ||= r.status === 429; console.warn("openrouter", r.status); continue; }
-      const a = check(String((await r.json()).choices?.[0]?.message?.content || ""), ctx); if (a) return { answer: a };
-    } catch (e) { console.warn("openrouter", (e as Error).name); }
+      if (!r.ok) { busy ||= r.status === 429; console.warn("openrouter", r.status, id); if (r.status !== 402) await learn(id, false, 0); continue; }
+      const j = await r.json(); id = g.find((m) => String(j.model || "").startsWith(m.id.replace(":free", "")))?.id ?? id;
+      const a = check(String(j.choices?.[0]?.message?.content || ""), ctx); await learn(id, !!a, Date.now() - t0); if (a) return { answer: a, model: id };
+    } catch (e) { console.warn("openrouter", (e as Error).name, id); await learn(id, false, 0).catch(() => {}); }
   }
   return { error: busy ? "busy" : "unsure" };
 }
+
+/* نص الصفحة قبل حفظه */
+const clean = (s: string, scan: boolean) => { const t = s.normalize("NFKC").replace(/[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0640]/g, "").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim(); return (scan ? t.replace(/[\u064B-\u065F\u0670]/g, "") : t).slice(0, 8000); };
+/* أجوبة حديثة في الذاكرة فقط، لمن يقرؤون المراجع نفسها */
+const recent = new Map<string, { at: number; v: Record<string, unknown> }>();
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -69,7 +104,7 @@ Deno.serve(async (req) => {
   try {
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""), user = token ? (await db.auth.getUser(token)).data.user : null;
     if (!user) return out({ error: "auth" }, 401);
-    const { data: my } = await db.from("profiles").select("role,approved").eq("id", user.id).single();
+    const { data: my } = await db.from("profiles").select("role,approved,super,org_id").eq("id", user.id).single();
     if (!my?.approved) return out({ error: "pending" }, 403);
     const b = await req.json().catch(() => ({})), key = (Deno.env.get("OPENROUTER_API_KEY") || "").trim();
     const count = async (k: string, h: number) => { const { count: n, error } = await db.from("hits").select("*", { count: "exact", head: true }).eq("key", k).gte("at", new Date(Date.now() - h * 3600000).toISOString()); if (error) throw error; return n ?? 0; };
@@ -78,26 +113,45 @@ Deno.serve(async (req) => {
     if (b.action === "status") {
       let quota = null;
       if (key && my.role === "developer") { try { const r = await fetch("https://openrouter.ai/api/v1/key", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(8000) }); quota = r.ok ? (await r.json()).data?.free_model_daily_requests ?? {} : { bad: true }; } catch { /* تظهر لاحقًا */ } }
-      return out({ ready: !!key, left, quota });
+      if (key && !list) await models().catch(() => {}); // تجهيز القائمة قبل السؤال الأول
+      return out({ ready: !!key, left, quota, model: key && my.role === "developer" ? (await models())[0]?.id : undefined });
     }
-    if (!key) return out({ error: "not_ready" }, 503);
+    if (b.action === "pages") {
+      const { data: f } = await db.from("refs").select("id,owner,org_id").eq("id", String(b.ref || "")).maybeSingle();
+      const boss = my.role === "developer" || my.super, staff = boss || my.role === "trainer" || my.role === "manager";
+      if (!f || !staff || !(boss || f.owner === user.id || (my.role === "manager" && my.org_id === f.org_id))) return out({ error: "not_allowed" }, 403);
+      const L = Array.isArray(b.pages) ? b.pages.slice(0, 25) : [], scan = !!b.scanned, total = Math.min(2000, Math.max(0, +b.total | 0));
+      const rows = L.filter((p: any) => Number.isInteger(p?.n) && p.n > 0 && p.n <= 2000).map((p: any) => { const body = clean(String(p.t || ""), scan); return { ref_id: f.id, n: p.n, body, words: [...new Set(words(body))].slice(0, 1500) }; });
+      if (!rows.length) return out({ error: "short" }, 400);
+      const { error } = await db.from("ref_pages").upsert(rows); if (error) throw error;
+      const { count: n } = await db.from("ref_pages").select("n", { count: "exact", head: true }).eq("ref_id", f.id);
+      const { error: e2 } = await db.from("refs").update({ pages: n, total, ...(scan ? { scanned: true } : {}) }).eq("id", f.id); if (e2) throw e2;
+      recent.clear(); return out({ pages: n });
+    }
+    if (!key && b.action !== "find") return out({ error: "not_ready" }, 503);
     const q = String(b.q || "").trim().slice(0, 500), prev = String(b.prev || "").trim().slice(0, 300);
     if (q.length < 3) return out({ error: "short" }, 400);
-    if (!left) return out({ error: "ai_limit" }, 429);
-    if (await count("asktry:" + user.id, 1) >= 20) return out({ error: "slow" }, 429);
-    await db.from("hits").insert({ key: "asktry:" + user.id });
+    const find = b.action === "find";
+    if (!left && !find) return out({ error: "ai_limit" }, 429);
+    const tk = (find ? "find:" : "asktry:") + user.id; if (await count(tk, 1) >= 30) return out({ error: "slow" }, 429);
+    await db.from("hits").insert({ key: tk });
 
-    // نصوص الدورات تُقرأ بصلاحية السائل نفسه، فلا يصل إلى مراجع دورة ليس فيها
+    // نصوص الدورات تُقرأ بصلاحية السائل نفسه، ومراجع الكتب من جهته وحدها
     const mine = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { ...opt, global: { headers: { Authorization: "Bearer " + token } } });
-    const { data: texts } = await mine.from("resources").select("title,body,cohort_id").eq("kind", "text").limit(60);
-    const own = (texts || []).flatMap((t) => (t.body.match(/[\s\S]{1,900}(?=\s|$)/g) || []).map((x: string) => ({ t: t.title, h: "class/" + t.cohort_id, x })));
-    const all = [...await course(), ...own]; let ctx = search(all, q); if (!ctx.length && prev) ctx = search(all, prev + " " + q);
+    const lib = async (t: string): Promise<Db> => { const w = query(t); if (!w.length) return { n: 0, df: {}, pages: [] }; const { data, error } = await db.rpc("search_refs", { p_org: my.org_id, p_words: w }); if (error) throw error; return data; };
+    const [base, { data: texts }, L1] = await Promise.all([course(), mine.from("resources").select("title,body,cohort_id").eq("kind", "text").limit(60), lib(q)]);
+    const own = (texts || []).flatMap((t) => (t.body.match(/[\s\S]{1,900}(?=\s|$)/g) || []).map((x: string) => ({ t: t.title, h: "class/" + t.cohort_id, x }))), all = [...base, ...own];
+    let ctx = search(all, q, L1); if (!ctx.length && prev) ctx = search(all, prev + " " + q, await lib(prev + " " + q));
+    const near = ctx.slice(0, 3).map(({ t, h }) => ({ t, h }));
+    if (find) return out({ near });
     if (!ctx.length) return out({ none: true, left });
-    const text = ctx.map((c, i) => `[${i + 1}] ${c.t}\n${c.x}`).join("\n\n");
+    const text = ctx.map((c, i) => `[${i + 1}] ${c.t}${c.scan ? " (كتاب مصوّر)" : ""}\n${c.x.slice(0, 2200)}`).join("\n\n"), ck = `${q}|${prev}|${text}`, old = recent.get(ck);
+    if (old && Date.now() - old.at < 3600000) return out({ ...old.v, left });
     const r = await complete(key, [{ role: "system", content: RULES }, { role: "user", content: `المقتطفات:\n${text}\n\n${prev ? `السؤال السابق: ${prev}\n` : ""}السؤال: ${q}` }], ctx);
-    if (r.error) return out({ error: r.error, near: ctx.slice(0, 3).map(({ t, h }) => ({ t, h })) }, 503);
+    if (r.error) return out({ error: r.error, near }, 503);
     await db.from("hits").insert({ key: ok });
-    if (r.answer === "none") return out({ none: true, left: left - 1, near: ctx.slice(0, 3).map(({ t, h }) => ({ t, h })) });
-    return out({ answer: r.answer, left: left - 1, refs: ctx.map(({ t, h }, i) => ({ n: i + 1, t, h })).filter((x) => r.answer!.includes(`[${x.n}]`)) });
+    const v = r.answer === "none" ? { none: true, near } : { answer: r.answer, refs: ctx.map(({ t, h }, i) => ({ n: i + 1, t, h })).filter((x) => r.answer!.includes(`[${x.n}]`)) };
+    if (recent.size > 200) recent.clear(); recent.set(ck, { at: Date.now(), v });
+    return out({ ...v, left: left - 1 });
   } catch (e) { console.error(e); return out({ error: "server" }, 500); }
 });

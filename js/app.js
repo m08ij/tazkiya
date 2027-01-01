@@ -58,10 +58,10 @@ const block = b => {
 };
 
 /* ---------- الصفحات ---------- */
-const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['cert', 'الشهادة'], ['search', 'بحث']];
+const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث']];
 let route = 'home', first = true;
 const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
-const TICON = { class: 'coach', staff: 'cert', org: 'orgs', ask: 'search', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
+const TICON = { class: 'coach', staff: 'cert', org: 'orgs', ask: 'ask', refs: 'sources', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
 
 /* قائمة «ماذا بعد؟» المشتركة بين المتدرّب والمدرّب */
 const todo = L => { const k = L.findIndex(x => !x.done); return `<ul class="todo">${L.map((x, i) => `<li class="${x.done ? 'ok' : i === k ? 'hot' : ''}"><span class="mk" aria-hidden="true">${x.done ? '✓' : x.n ?? ''}</span><div><b>${x.t}</b>${x.d ? `<small>${x.d}</small>` : ''}</div>${x.done ? '' : x.act ? `<button class="btn${i === k ? '' : ' line'}" data-act="${x.act}"${x.v ? ` data-v="${x.v}"` : ''}>${x.b}</button>` : `<a class="btn${i === k ? '' : ' line'}" href="#${x.h}">${x.b}</a>`}</li>`).join('')}</ul>`; };
@@ -96,7 +96,7 @@ const shell = (u, cur, title, meta, body) => { const ps = parts(u); return `<sec
 P.l = id => {
   const [a, b] = (id || '').split('-').map(Number), u = C[a - 1], l = u?.lessons[b - 1]; if (!l) return;
   const cur = 'l/' + id, [pv, nx] = around(cur), min = Math.max(2, Math.round(JSON.stringify(l.b).split(/\s+/).length / 130));
-  return [l.t, shell(u, cur, l.t, `الدرس ${b} من ${u.lessons.length}، قراءته نحو ${min} دقائق`.replace('2 دقائق', 'دقيقتين'), `<div class="fsz" role="group" aria-label="حجم الخط"><button data-act="fs" data-d="-1" aria-label="صغّر الخط">أ</button><button data-act="fs" data-d="1" aria-label="كبّر الخط">أ</button></div>${l.b.map(block).join('')}${APP.unitExtra?.(a) || ''}<div class="flow">${pv ? `<a class="btn line" href="#${pv.h}">السابق</a>` : '<span></span>'}<button class="btn big" data-act="done" data-id="${id}" data-next="${nx.h}">${S.done[id] ? 'التالي: ' + nx.t : 'أتممت الدرس'}</button></div>`)];
+  return [l.t, shell(u, cur, l.t, `الدرس ${b} من ${u.lessons.length}، قراءته نحو ${min} دقائق`.replace('2 دقائق', 'دقيقتين'), `<div class="fsz" role="group" aria-label="حجم الخط"><button data-act="fs" data-d="-1" aria-label="صغّر الخط">أ</button><button data-act="fs" data-d="1" aria-label="كبّر الخط">أ</button>${APP.canRead?.() ? '<button class="say-b" data-act="read" aria-pressed="false">استمع</button>' : ''}</div>${l.b.map(block).join('')}${APP.unitExtra?.(a) || ''}<div class="flow">${pv ? `<a class="btn line" href="#${pv.h}">السابق</a>` : '<span></span>'}<button class="btn big" data-act="done" data-id="${id}" data-next="${nx.h}">${S.done[id] ? 'التالي: ' + nx.t : 'أتممت الدرس'}</button></div>`)];
 };
 
 /* الاختبار: سؤال بعد سؤال مع شرح فوري */
@@ -181,7 +181,7 @@ function toolTiles() {
     ['measure', 'c4', 'قياسي', 'قِس نفسك قبل البرنامج وبعده، وقارن.', S.post ? 'قارن النتيجتين' : S.pre ? 'أتممت القياس القبلي' : 'لم تبدأ القياس بعد']
   ].map(([h, c, t, p, st]) => `<li><a href="#${h}" class="${c}"><span class="star">${ICON[h]}</span><h3>${t}</h3><p>${p}</p><span class="st">${st}</span></a></li>`).join('')}</ul>`;
 }
-P.tools = () => ['أدواتي', page('أدواتي', 'التغيير يحدث بين الدروس. هذه الأدوات لما تفعله كل يوم.', (APP.askBand?.() || '') + toolTiles())];
+P.tools = () => ['أدواتي', page('أدواتي', 'أشياء تفعلها بنفسك كل يوم. وإن كان عندك سؤال فاسأل المساعد الذكي.', toolTiles())];
 
 let nw = null;
 P.now = id => {
@@ -249,12 +249,17 @@ async function drawCert() {
 P.sources = () => ['المراجع', page('المراجع ومنهج التوثيق', 'الأمانة في النقل جزء من التزكية.', `<div class="split"><section class="stack"><h2>كتب العلماء</h2><ul class="src">${SOURCES.map(s => `<li><b>${s[1]}</b><br>${s[0]}<br><span class="mut">مواضع النقل: ${s[2]}</span></li>`).join('')}</ul><p class="mut">أرقام الصفحات بحسب ترقيم المكتبة الشاملة.</p></section><div class="stack"><section class="stack"><h2>كيف وثّقنا؟</h2><p>المحتوى مبني على ملف «النفس والروح والعقل: بين تزكية النفس واتباع الهوى».</p><p>نصوص الآيات من نص مشروع تنزيل عبر واجهة alquran.cloud، وقد يُقتطع من الآية موضع الشاهد. اضغط اسم السورة تحت أي آية لتفتحها كاملة.</p><p>أحاديث البخاري ومسلم صحيحة، وما سواهما مذكور برقمه، ودرجات السنن بحسب الألباني غالبًا.</p><p>الجداول والأمثلة اليومية والمقياس والأسئلة صياغة توضيحية، وليست من كلام العلماء.</p><p>في المسائل الشرعية الخاصة يُسأل أهل العلم، وفي الأعراض النفسية يُراجع المختص.</p></section><section class="stack"><h2>أقوال مشهورة تركناها</h2><ul class="src"><li>«أعدى عدوك نفسك التي بين جنبيك»: ذكر العراقي أن في إسناده أحد الوضّاعين.</li><li>«رجعنا من الجهاد الأصغر إلى الجهاد الأكبر»: قال البيهقي إن في إسناده ضعفًا.</li><li>«الكيّس من دان نفسه»: حسّنه الترمذي وضعّفه الألباني وغيره، فلم يُبنَ عليه حكم.</li></ul></section><section class="stack"><h2>دراسات وإرشادات</h2><ul class="src"><li>لالي وزملاؤها (2010)، كيف تتكوّن العادات، كلية لندن الجامعية.</li><li>تحليل تلوي (2024)، إعادة تفسير الموقف والصلابة النفسية.</li><li>تجربة عشوائية (2023)، التنشيط السلوكي المكيّف للمسلمين.</li><li>منظمة الصحة العالمية (2022/2023)، إرشادات برامج دعم الوالدين.</li></ul></section></div></div>`)];
 
 /* ---------- التوجيه ---------- */
-const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', ask: 'tools', data: 'account', privacy: 'account' };
+const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', data: 'account', privacy: 'account' };
 const TABS = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['class', 'دورتي']];
+/* شرح قصير لكل باب، يظهر في قائمة الهاتف */
+const WHAT = { home: 'خطوتك التالية', path: 'الدروس والاختبارات', journey: 'مواقف تختار فيها', tools: 'محاسبة وحفظ كل يوم', class: 'دورتك ومدرّبك', staff: 'الطلبات والأعضاء', orgs: 'كل المراكز', refs: 'الكتب والمحاضرات', ask: 'اسأل وخذ الجواب بمرجعه', cert: 'شهادتك عند الإتمام', search: 'كلمة في كل الدروس' };
+const SIZE = [['عادي', 0], ['كبير', 1], ['أكبر', 2]], applyZoom = () => { document.documentElement.dataset.zoom = S.zoom || 0; };
 function drawNav(r = route) {
   const own = APP.navs?.() || {}, at = h => (TAB[r] || r) === h ? ' aria-current="page"' : '', n = h => own.badge?.[h] ? `<b class="cnt">${own.badge[h]}<span class="vh"> بانتظارك</span></b>` : '';
-  $('#nav').innerHTML = (own.nav || NAV).map(([h, t]) => `<a href="#${h}"${at(h)}>${t}${n(h)}</a>`).join('');
-  $('#tabs').innerHTML = (own.tabs || TABS).map(([h, t]) => `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h]}${t}${n(h)}</a>`).join('');
+  $('#nav').innerHTML = (own.nav || NAV).map(([h, t]) => `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h] || ''}<span>${t}${n(h)}<small>${WHAT[h] || ''}</small></span></a>`).join('') + `<div class="prefs"><span id="szl">حجم الخط</span><div class="sz" role="group" aria-labelledby="szl">${SIZE.map(([t, v]) => `<button data-act="zoom" data-v="${v}" aria-pressed="${(S.zoom || 0) === v}">${t}</button>`).join('')}</div><button data-act="theme">${isDark() ? 'وضع النهار' : 'وضع الليل'}</button></div>`;
+  // المساعد في وسط الشريط على الهاتف، مكان الباب الأقل استعمالًا
+  let T = own.tabs || TABS; if (APP.hasAi) { T = T.length > 4 ? T.filter(([h]) => h !== (own.tabs ? 'path' : 'journey')).slice(0, 4) : T; T = [...T.slice(0, 2), null, ...T.slice(2)]; }
+  $('#tabs').innerHTML = T.map(x => x || ['', '']).map(([h, t]) => !h ? '<span class="gap" aria-hidden="true">المساعد</span>' : `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h]}${t}${n(h)}</a>`).join('');
 }
 function render(keep) {
   const [r, id] = (location.hash.slice(1) || 'home').split('/');
@@ -264,7 +269,7 @@ function render(keep) {
   const out = (own && P[r](id)) || ['غير موجودة', page('هذه الصفحة غير موجودة', 'ربما تغيّر الرابط.', '<a class="btn" href="#path">افتح المسار</a>')];
   document.title = `${out[0]} | منصة تزكية`; main.innerHTML = out[1]; out[2]?.(); first = false;
   if (!keep && !matchMedia('(prefers-reduced-motion:reduce)').matches) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-  drawNav(r); APP.afterRender?.(); $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
+  drawNav(r); APP.afterRender?.(); $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false'); APP.hush?.();
   if (!keep) { scrollTo({ top: 0, behavior: 'instant' }); main.focus({ preventScroll: true }); APP.motion?.(main); }
 }
 const go = h => location.hash.slice(1) === h ? render() : location.hash = h;
@@ -273,6 +278,7 @@ const dl = (url, name) => { const a = document.createElement('a'); a.href = url;
 const applyFs = () => document.documentElement.style.setProperty('--fs', 1 + (S.fs || 0) * .12);
 const ACT = {
   fs(b) { S.fs = Math.max(-1, Math.min(4, (S.fs || 0) + +b.dataset.d)); store(); applyFs(); },
+  zoom(b) { S.zoom = +b.dataset.v; store(); applyZoom(); $$('[data-act=zoom]').forEach(x => x.setAttribute('aria-pressed', x === b)); }, theme(b) { $('#theme').click(); b.textContent = isDark() ? 'وضع النهار' : 'وضع الليل'; },
   done(b) { S.done[b.dataset.id] = 1; save(); go(b.dataset.next); },
   choose(b) { trip.path.push(b.dataset.to); render(); $('.trip h1').focus({ preventScroll: true }); },
   undo() { trip.path.pop(); render(); }, restart() { trip = { k: trip.k, path: trip.path.slice(0, 1) }; render(); },
@@ -330,7 +336,7 @@ $('#theme').onclick = () => { S.theme = isDark() ? 'light' : 'dark'; save(); app
 $('#menu').onclick = e => { const o = $('#nav').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); };
 $('.skip').onclick = e => { e.preventDefault(); main.focus(); };
 $('#mark').innerHTML = lamp(1);
-applyTheme(); applyFs(); APP.start = () => { addEventListener('hashchange', () => render()); render(); };
+applyTheme(); applyFs(); applyZoom(); APP.start = () => { addEventListener('hashchange', () => render()); render(); };
 APP.stat = () => ({ day: dayCount(daysAgo(0)), due: due().length, on: started() });
 Object.assign(APP, { drawNav, modal, sure, todo, nowUnit, $, $$, esc, P, ACT, FORM, page, toast, save, store, render, go, C, KEY, PASS, LN, lid, full, passed, sum, dkey, dl, lamp, blank, blankFill, nextPart });
 Object.defineProperty(APP, 'S', { get: () => S, set: v => { S = v; } });
