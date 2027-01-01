@@ -14,7 +14,7 @@ let bad = 0, n = 0; const ok = (t, v, x) => { n++; if (!v) { bad++; console.log(
 const I = await mk('Ibrahim'), D = await mk('Dev'), a = await mk('a'), b = await mk('b');
 await db.exec(`update profiles set role='trainer',approved=true where id='${I}'; update profiles set role='developer',approved=true where id='${D}'; update profiles set approved=true where id in ('${a}','${b}')`);
 const C = (await as(I, `insert into cohorts(name) values ('Main C') returning id, code`))[0]; await as(I, `select add_to_cohort('${a}','${C.id}')`); await as(a, `insert into reports(user_id,lessons) values ('${a}',2)`); await as(a, `select submit_task('${C.id}',1,'ans')`);
-await run(files[4]);
+for (const f of files.slice(4)) await run(f);
 let r = (await db.query(`select role,super from profiles where id='${I}'`)).rows[0]; ok('head kept', r.role === 'manager' && r.super, r);
 ok('head still sees trainee', (await as(I, `select * from reports`)).length === 1); ok('head reviews', Array.isArray(await as(I, `select review_task('${C.id}','${a}',1,'ok','')`)));
 // جهة جديدة
@@ -51,5 +51,9 @@ ok('anon peek', (await as('', `select * from peek_org('nour')`, 'anon'))[0].name
 await good('close org', I, `select save_org('${O}','مركز النور','nour',false)`); ok('closed', !(await as('', `select * from peek_org('nour')`, 'anon'))[0].open);
 ok('health', (await as(D, 'select platform_health() h'))[0].h.signed >= 4);
 const dc = (await good('dev trains', D, `insert into cohorts(name) values ('DevC') returning id`))[0]; await good('dev adds', D, `select add_to_cohort('${b}','${dc.id}')`); await as(b, `insert into reports(user_id,lessons) values ('${b}',1)`); await good('hands in', b, `select submit_task('${dc.id}',1,'z')`);
-await good('dev reviews own', D, `select review_task('${dc.id}','${b}',1,'ok','')`); ok('dev sees own cohort', (await as(D, 'select * from submissions')).length === 1); ok('head no dev cohort', !(await as(I, 'select name from cohorts')).some(x => x.name === 'DevC'));
+await good('dev reviews own', D, `select review_task('${dc.id}','${b}',1,'ok','')`); ok('dev sees all work', (await as(D, 'select * from submissions')).length === 3 && (await as(D, 'select * from reports')).length === 4); ok('head no dev cohort', !(await as(I, 'select name from cohorts')).some(x => x.name === 'DevC'));
+await good('dev reviews others', D, `select review_task('${c1.id}','${s1}',1,'redo','n')`); ok('review logged', (await as(M, 'select * from admin_log')).some(x => x.action === 'review'));
+ok('dev cannot edit others', (await as(D, `update cohorts set name='hack' where id='${c1.id}' returning id`)).length === 0 && (await as(D, `delete from cohorts where id='${c1.id}' returning id`)).length === 0 && (await as(D, `delete from members where cohort_id='${c1.id}' returning user_id`)).length === 0); await no('dev no cert for others', D, `select issue_cert('${c1.id}','${s1}')`, 'not_trainer');
+ok('head sees only own work', (await as(I, 'select * from submissions')).length === 1); ok('manager no work', (await as(M, 'select * from submissions')).length === 0); ok('t2 still separate', (await as(T2, 'select * from submissions')).length === 0 && (await as(T2, 'select * from reports')).length === 1); ok('trainee only own', (await as(s1, 'select * from submissions')).length === 1 && (await as(s1, 'select * from reports')).length === 1);
+ok('private journal stays private', (await as(D, 'select * from progress')).length === 0);
 console.log(n, 'checks', bad, 'failed');
