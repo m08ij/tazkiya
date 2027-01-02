@@ -25,6 +25,7 @@ orgs: ic('<path d="M6 42V16l13-8v34M19 20h23v22M6 42h37"/><path d="M12 20v0M12 2
   home: ic('<path d="M6 23L24 8l18 15M11 20v21h26V20"/>'),
   path: ic('<path d="M5 41h38V11H33v10H23v10H13v10"/>'),
   journey: ic('<circle cx="11" cy="38" r="5"/><circle cx="37" cy="10" r="5"/><path d="M16 38h13a7 7 0 0 0 0-14H19a7 7 0 0 1 0-14h13"/>'),
+  daily: ic('<rect x="8" y="10" width="32" height="30" rx="5"/><path d="M16 6v8M32 6v8M8 20h32M24 25l1.800 3.600 4 .6-2.900 2.800.7 4-3.600-1.900-3.600 1.900.7-4-2.900-2.800 4-.6z"/>'),
   journal: ic('<rect x="9" y="6" width="30" height="36" rx="4"/><path d="M16 18l3 3 5-6M16 31l3 3 5-6M30 19h3M30 32h3"/>'),
   measure: ic('<path d="M8 41V27h7v14zM21 41V17h7v24zM34 41V7h7v34z"/>')
 };

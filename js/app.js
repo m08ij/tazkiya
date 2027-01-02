@@ -6,8 +6,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const main = $('#main'), C = window.COURSE, KEY = 'tazkiya', PASS = 3;
 
 /* ---------- الحفظ ---------- */
-const blank = () => ({ id: Math.random().toString(36).slice(2, 10), name: '', done: {}, quiz: {}, task: {}, weeks: {}, trips: {}, cards: {}, people: [] });
-const blankFill = raw => { const b = blank(), o = { ...b, ...raw }; for (const k of ['done', 'quiz', 'task', 'weeks', 'trips', 'cards']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}; if (!Array.isArray(o.people)) o.people = []; return o; };
+const blank = () => ({ id: Math.random().toString(36).slice(2, 10), name: '', done: {}, quiz: {}, task: {}, weeks: {}, trips: {}, cards: {}, cal: {}, people: [] });
+const blankFill = raw => { const b = blank(), o = { ...b, ...raw }; for (const k of ['done', 'quiz', 'task', 'weeks', 'trips', 'cards', 'cal']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}; if (!Array.isArray(o.people)) o.people = []; return o; };
 let S = blank(), canSave = true;
 try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw && typeof raw === 'object') S = blankFill(raw); } catch { /* بيانات تالفة أو تخزين محجوب: نبدأ من جديد */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { if (canSave) toast('المتصفح يمنع الحفظ، فلن يبقى تقدّمك بعد إغلاق الصفحة'); canSave = false; } };
@@ -58,7 +58,7 @@ const block = b => {
 };
 
 /* ---------- الصفحات ---------- */
-const NAV = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث']];
+const NAV = [['home', 'الرئيسية'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث']];
 let route = 'home', first = true;
 const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
 const TICON = { class: 'coach', staff: 'cert', org: 'orgs', ask: 'ask', refs: 'sources', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
@@ -72,17 +72,17 @@ const cnt = u => parts(u).filter(x => x.on).length;
 P.home = () => {
   const np = nextPart(), a = all(), n = a.filter(x => x.on).length, on = started(), cu = np && C.find(u => parts(u).some(x => x.h === np.h));
   const me = APP.today?.();
-  if (me) return ['الرئيسية', `<section class="hero me${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>${me.h}</h1><p>${me.p}</p><div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div>${np ? `<a class="btn lit big" href="#${np.h}">${on ? 'أكمل' : 'ابدأ'}: ${np.t}</a>` : '<a class="btn lit big" href="#cert">افتح شهادتك</a>'}</div>${climb()}</div></section>
+  if (me) return ['الرئيسية', `<section class="hero me${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>${me.h}</h1><p>${me.p}</p><div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div>${np ? `<a class="btn lit big" href="#${np.h}">${on ? 'أكمل' : 'ابدأ'}: ${np.t}</a>` : '<a class="btn lit big" href="#cert">افتح شهادتك</a>'}</div>${climb()}</div></section>${APP.dailyBand?.() || ''}
   <section class="sec"><div class="wrap split wide"><div class="stack"><h2>${me.title}</h2>${todo(me.list)}</div><div class="stack">${me.side}${installCard()}</div></div></section>
-  <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>`, glow];
+  <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>`, () => { glow(); APP.dailyFill?.(); }];
   return ['الرئيسية', `<section class="hero${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line big" href="#path">تصفّح الوحدات</a></div></div>
-  ${climb()}</div></section>
+  ${climb()}</div></section>${APP.dailyBand?.() || ''}
   <div class="wrap"><div class="here">${cu ? star(cu, 'gold') + `<div><p class="mut">${on ? 'محطتك التالية' : 'محطتك الأولى'}</p><p class="big">${np.t}</p><p class="mut">الوحدة ${cu.id}: ${cu.name}</p></div>` : `<div><p class="big">أتممت كل المحطات</p></div>`}<div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div></div></div>
   <section class="sec"><div class="wrap"><div class="head"><h2>ثماني وحدات، تبدأ بك وتنتهي بالطمأنينة</h2></div><ul class="tiles">${C.map(u => `<li><a href="#${goUnit(u)}" class="c${u.id}">${star(u)}<h3>${u.id}. ${u.name}</h3><p>${u.sum}</p><span class="st">${full(u) ? 'مكتملة' : cnt(u) ? `أنجزت ${cnt(u)} من ${parts(u).length}` : `${u.lessons.length} دروس واختبار`}</span></a></li>`).join('')}</ul></div></section>
   <section class="sec"><div class="wrap"><div class="band"><div class="stack"><h2>ماذا ستفعل لو لم يرك أحد؟</h2><p>أربعة مواقف من الحياة. كل اختيار سبب، والمشهد التالي هو النتيجة. راقب ضوء القلب كيف يخفت أو يعود.</p><div class="row"><a class="btn lit big" href="#journey">ادخل الرحلة</a></div></div><div class="dim">${lamp(1)}${lamp(.5)}${lamp(.08)}</div></div></div></section>
   <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>
   <section class="sec"><div class="wrap split"><div class="stack"><h2>كيف يسير البرنامج؟</h2><ol class="how"><li><div><b>قِس نفسك أولًا</b>عشر عبارات تعرف بها أين تقف الآن. <a href="#measure">ابدأ القياس</a></div></li><li><div><b>ادرس وحدة</b>دروس قصيرة، ثم أربعة أسئلة، ثم واجب من حياتك.</div></li><li><div><b>حاسب نفسك كل ليلة</b>عشر علامات في <a href="#journal">دفتر أسبوعي</a> لا يراه غيرك.</div></li><li><div><b>قِس مرة ثانية</b>قارن النتيجتين واستلم شهادة الإتمام.</div></li></ol></div>
-  <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة ولمدرّبك إن انضممت إلى دورة. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>${installCard('wrap')}`, glow];
+  <form class="panel stack" data-form="name"><h2>${S.name ? 'أهلًا ' + esc(S.name) : 'عرّفنا باسمك'}</h2><p class="mut">يظهر اسمك في الشهادة ولمدرّبك إن انضممت إلى دورة. يمكنك البدء بدونه.</p><label class="f">الاسم<input type="text" name="name" maxlength="60" autocomplete="name" value="${esc(S.name)}"></label><button class="btn">احفظ الاسم</button></form></div></section>${installCard('wrap')}`, () => { glow(); APP.dailyFill?.(); }];
 };
 
 const links = (u, cur) => `<ul class="links">${parts(u).map(x => `<li><a href="#${x.h}"${x.h === cur ? ' aria-current="page"' : ''}><span class="dot${x.on ? ' on' : ''}" aria-hidden="true">${x.on ? '✓' : ''}</span>${x.t}${x.on ? '<span class="vh">، مكتمل</span>' : ''}</a></li>`).join('')}</ul>`;
@@ -175,6 +175,7 @@ const fresh = () => deck.filter(c => !S.cards[c.k]);
 function toolTiles() {
   const d = due().length, today = dayCount(daysAgo(0));
   return `<ul class="tiles four">${[
+    ...(APP.dailyTile ? [APP.dailyTile()] : []),
     ['now', 'c3', 'لحظة الآن', 'غضب أو حزن أو خاطرة تلحّ؟ أربع خطوات قصيرة مع ضوء تتنفّس معه.', 'افتحها وقت الشدة'],
     ['cards', 'c2', 'بطاقات الحفظ', 'آيات وأحاديث الدروس، تعود إليك في وقتها حتى تثبت.', d ? `${d} للمراجعة اليوم` : `${Object.keys(S.cards).length} من ${deck.length} بدأت حفظها`],
     ['journal', 'c1', 'دفتر المحاسبة', 'عشر علامات قبل النوم، ونظرة على آخر ثلاثين يومًا.', today ? `وضعت ${today} من 10 اليوم` : 'لم تحاسب نفسك اليوم بعد'],
@@ -252,7 +253,7 @@ P.sources = () => ['المراجع', page('المراجع ومنهج التوث�
 const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', data: 'account', privacy: 'account' };
 const TABS = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['class', 'دورتي']];
 /* شرح قصير لكل باب، يظهر في قائمة الهاتف */
-const WHAT = { home: 'خطوتك التالية', path: 'الدروس والاختبارات', journey: 'مواقف تختار فيها', tools: 'محاسبة وحفظ كل يوم', class: 'دورتك ومدرّبك', staff: 'الطلبات والأعضاء', orgs: 'كل المراكز', refs: 'الكتب والمحاضرات', ask: 'اسأل وخذ الجواب بمرجعه', cert: 'شهادتك عند الإتمام', search: 'كلمة في كل الدروس' };
+const WHAT = { home: 'خطوتك التالية', path: 'الدروس والاختبارات', journey: 'مواقف تختار فيها', tools: 'محاسبة وحفظ كل يوم', daily: 'خطوة صغيرة كل يوم', class: 'دورتك ومدرّبك', staff: 'الطلبات والأعضاء', orgs: 'كل المراكز', refs: 'الكتب والمحاضرات', ask: 'اسأل وخذ الجواب بمرجعه', cert: 'شهادتك عند الإتمام', search: 'كلمة في كل الدروس' };
 const SIZE = [['عادي', 0], ['كبير', 1], ['أكبر', 2]], applyZoom = () => { document.documentElement.dataset.zoom = S.zoom || 0; };
 function drawNav(r = route) {
   const own = APP.navs?.() || {}, at = h => (TAB[r] || r) === h ? ' aria-current="page"' : '', n = h => own.badge?.[h] ? `<b class="cnt">${own.badge[h]}<span class="vh"> بانتظارك</span></b>` : '';
