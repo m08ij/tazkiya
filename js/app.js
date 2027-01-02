@@ -61,7 +61,7 @@ const block = b => {
 const NAV = [['home', 'الرئيسية'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث'], ['about', 'عن المنصة']];
 let route = 'home', first = true;
 const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
-const TICON = { about: 'sources', class: 'coach', staff: 'cert', org: 'orgs', ask: 'ask', refs: 'sources', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
+const TICON = { class: 'coach', staff: 'cert', org: 'orgs', ask: 'ask', refs: 'sources', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
 
 /* قائمة «ماذا بعد؟» المشتركة بين المتدرّب والمدرّب */
 const todo = L => { const k = L.findIndex(x => !x.done); return `<ul class="todo">${L.map((x, i) => `<li class="${x.done ? 'ok' : i === k ? 'hot' : ''}"><span class="mk" aria-hidden="true">${x.done ? '✓' : x.n ?? ''}</span><div><b>${x.t}</b>${x.d ? `<small>${x.d}</small>` : ''}</div>${x.done ? '' : x.act ? `<button class="btn${i === k ? '' : ' line'}" data-act="${x.act}"${x.v ? ` data-v="${x.v}"` : ''}>${x.b}</button>` : `<a class="btn${i === k ? '' : ' line'}" href="#${x.h}">${x.b}</a>`}</li>`).join('')}</ul>`; };
@@ -71,11 +71,11 @@ const star = (u, cls = '') => `<span class="star ${cls}">${ICON[u.id]}</span>`;
 const cnt = u => parts(u).filter(x => x.on).length;
 P.home = () => {
   const np = nextPart(), a = all(), n = a.filter(x => x.on).length, on = started(), cu = np && C.find(u => parts(u).some(x => x.h === np.h));
-  const me = APP.today?.();
+  const me = APP.today?.(), w = APP.staffHome?.();
   if (me) return ['الرئيسية', `<section class="hero me${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>${me.h}</h1><p>${me.p}</p><div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div>${np ? `<a class="btn lit big" href="#${np.h}">${on ? 'أكمل' : 'ابدأ'}: ${np.t}</a>` : '<a class="btn lit big" href="#cert">افتح شهادتك</a>'}</div>${climb()}</div></section>${APP.dailyBand?.() || ''}
   <section class="sec"><div class="wrap split wide"><div class="stack"><h2>${me.title}</h2>${todo(me.list)}</div><div class="stack">${me.side}${installCard()}</div></div></section>
   <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>`, () => { glow(); APP.dailyFill?.(); }];
-  return ['الرئيسية', `<section class="hero${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line big" href="#path">تصفّح الوحدات</a></div></div>
+  return ['الرئيسية', `<section class="hero${first ? ' enter' : ''}"><div class="wrap"><div class="say">${w ? w : `<h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line big" href="#path">تصفّح الوحدات</a></div>`}</div>
   ${climb()}</div></section>${APP.dailyBand?.() || ''}
   <div class="wrap"><div class="here">${cu ? star(cu, 'gold') + `<div><p class="mut">${on ? 'محطتك التالية' : 'محطتك الأولى'}</p><p class="big">${np.t}</p><p class="mut">الوحدة ${cu.id}: ${cu.name}</p></div>` : `<div><p class="big">أتممت كل المحطات</p></div>`}<div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div></div></div>
   <section class="sec"><div class="wrap"><div class="head"><h2>ثماني وحدات، تبدأ بك وتنتهي بالطمأنينة</h2></div><ul class="tiles">${C.map(u => `<li><a href="#${goUnit(u)}" class="c${u.id}">${star(u)}<h3>${u.id}. ${u.name}</h3><p>${u.sum}</p><span class="st">${full(u) ? 'مكتملة' : cnt(u) ? `أنجزت ${cnt(u)} من ${parts(u).length}` : `${u.lessons.length} دروس واختبار`}</span></a></li>`).join('')}</ul></div></section>
@@ -269,7 +269,9 @@ const WHAT = { about: 'ما هي وكيف صُنعت', home: 'خطوتك الت�
 const SIZE = [['عادي', 0], ['كبير', 1], ['أكبر', 2]], applyZoom = () => { document.documentElement.dataset.zoom = S.zoom || 0; };
 function drawNav(r = route) {
   const own = APP.navs?.() || {}, at = h => (TAB[r] || r) === h ? ' aria-current="page"' : '', n = h => own.badge?.[h] ? `<b class="cnt">${own.badge[h]}<span class="vh"> بانتظارك</span></b>` : '';
-  $('#nav').innerHTML = (own.nav || NAV).map(([h, t]) => `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h] || ''}<span>${t}${n(h)}<small>${WHAT[h] || ''}</small></span></a>`).join('') + `<div class="prefs"><span id="szl">حجم الخط</span><div class="sz" role="group" aria-labelledby="szl">${SIZE.map(([t, v]) => `<button data-act="zoom" data-v="${v}" aria-pressed="${(S.zoom || 0) === v}">${t}</button>`).join('')}</div><button data-act="theme">${isDark() ? 'وضع النهار' : 'وضع الليل'}</button></div>`;
+  // ستة أبواب ظاهرة، والباقي في «المزيد». على الهاتف تظهر كلها في القائمة
+  const N = own.nav || NAV, all = N.some(x => x[0] === 'about') ? N : [...N, ['about', 'عن المنصة']], link = ([h, t]) => `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h] || ''}<span>${t}${n(h)}<small>${WHAT[h] || ''}</small></span></a>`, rest = all.slice(6);
+  $('#nav').innerHTML = all.slice(0, 6).map(link).join('') + `<div class="more"><button type="button" data-act="more" aria-expanded="false" aria-controls="drop"${rest.some(([h]) => at(h)) ? ' class="on"' : ''}>المزيد</button><div id="drop">${rest.map(link).join('')}</div></div>` + `<div class="prefs"><span id="szl">حجم الخط</span><div class="sz" role="group" aria-labelledby="szl">${SIZE.map(([t, v]) => `<button data-act="zoom" data-v="${v}" aria-pressed="${(S.zoom || 0) === v}">${t}</button>`).join('')}</div><button data-act="theme">${isDark() ? 'وضع النهار' : 'وضع الليل'}</button></div>`;
   // المساعد في وسط الشريط على الهاتف، مكان الباب الأقل استعمالًا
   let T = own.tabs || TABS; if (APP.hasAi) { T = T.length > 4 ? T.filter(([h]) => h !== (own.tabs ? 'path' : 'journey')).slice(0, 4) : T; T = [...T.slice(0, 2), null, ...T.slice(2)]; }
   $('#tabs').innerHTML = T.map(x => x || ['', '']).map(([h, t]) => !h ? '<span class="gap" aria-hidden="true">المساعد</span>' : `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h]}${t}${n(h)}</a>`).join('');
@@ -289,7 +291,9 @@ const go = h => location.hash.slice(1) === h ? render() : location.hash = h;
 const dl = (url, name) => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); };
 
 const applyFs = () => document.documentElement.style.setProperty('--fs', 1 + (S.fs || 0) * .12);
+const shutMore = () => { const b = $('.more.open button'); if (b) { b.parentNode.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); } return b; };
 const ACT = {
+  more(b) { b.setAttribute('aria-expanded', b.parentNode.classList.toggle('open')); },
   fs(b) { S.fs = Math.max(-1, Math.min(4, (S.fs || 0) + +b.dataset.d)); store(); applyFs(); },
   zoom(b) { S.zoom = +b.dataset.v; store(); applyZoom(); $$('[data-act=zoom]').forEach(x => x.setAttribute('aria-pressed', x === b)); }, theme(b) { $('#theme').click(); b.textContent = isDark() ? 'وضع النهار' : 'وضع الليل'; },
   done(b) { S.done[b.dataset.id] = 1; save(); go(b.dataset.next); },
@@ -303,7 +307,9 @@ const ACT = {
   async wipe() { const on = APP.signedIn?.(); if (!(await sure(`سيُمسح تقدّمك ودفترك نهائيًا من هذا المتصفح${on ? ' ومن حسابك' : ''}. هل تتابع؟`))) return; S = blank(); store(); applyTheme(); await APP.wipeRemote?.(); toast('مُسحت بياناتك'); go('home'); },
   png() { dl($('#cv').toDataURL('image/png'), 'tazkiya-certificate.png'); }
 };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') shutMore()?.focus(); });
 document.addEventListener('click', e => {
+  if (!e.target.closest('.more')) shutMore();
   const st = e.target.closest('[data-stair]');
   if (st) { const w = st.closest('.stair'); $$('button', w).forEach(b => b.setAttribute('aria-pressed', b === st)); $('.out', w).innerHTML = `<b>${esc(st.textContent)}</b><p>${esc(st.dataset.stair)}</p>`; return; }
   const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act]?.(b);

@@ -41,7 +41,7 @@
 
 ## تفعيل الدخول بجوجل
 
-الزر مبرمج، ويظهر وحده عندما يُفعَّل جوجل في Supabase. لا يوضع أي سرّ في هذا المستودع.
+مفعّل منذ 2 يناير 2027. يظهر الزر وحده ما دام جوجل مفعّلًا في Supabase، وهذه خطوات الإعداد إن احتجت إلى إعادتها. لا يوضع أي سرّ في هذا المستودع.
 
 1. في Google Cloud Console أنشئ مشروعًا، ثم افتح Google Auth Platform واملأ اسم التطبيق والبريد، واختر External، ثم انشره (Publish app).
 2. من Clients أنشئ عميلًا من نوع Web application، وضع في Authorized redirect URIs: `https://pmlrkawjoyyxtibcxprx.supabase.co/auth/v1/callback`
