@@ -126,13 +126,13 @@ Deno.serve(async (req) => {
       await db.from("admin_log").update({ target: "حساب محذوف" }).eq("target", my.name).eq("org_id", my.org_id);
       return out({ ok: true });
     }
-    // نسخة احتياطية للمطوّر وحده، لأن الخطة المجانية بلا نسخ. دفاتر المحاسبة لا تدخل فيها
+    // نسخة احتياطية للمطوّر وحده، لأن الخطة المجانية بلا نسخ. دفاتر المحاسبة والأوراد لا تدخل فيها
     if (b.action === "export") {
       if (my?.role !== "developer") return fail("not_allowed", 403);
       const [orgs, profiles, cohorts, members, submissions, certs, reports, resources, progress] = await Promise.all([rows("orgs"), rows("profiles"), rows("cohorts"), rows("members"), rows("submissions"), rows("certs"), rows("reports"), rows("resources"), rows("progress")]);
       const emails: Record<string, string> = {};
       for (let page = 1; ; page++) { const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 }); if (error) throw error; for (const u of data.users) emails[u.id] = u.email || ""; if (data.users.length < 1000) break; }
-      for (const p of progress) if (p.data) delete p.data.weeks;
+      for (const p of progress) if (p.data) { delete p.data.weeks; delete p.data.wird; }
       const { error } = await db.from("admin_log").insert({ admin_name: my.name, action: "export", target: "بيانات المنصة", org_id: my.org_id }); if (error) throw error;
       return out({ at: new Date().toISOString(), emails, orgs, profiles, cohorts, members, submissions, certs, reports, resources, progress });
     }

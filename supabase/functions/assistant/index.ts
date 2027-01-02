@@ -30,8 +30,8 @@ const learn = async (id: string, ok: boolean, ms: number) => { const { data: x }
 // ما لا ينتظره السائل
 const later = (p: PromiseLike<unknown>) => { const q = Promise.resolve(p).catch((e) => console.warn(e)); (globalThis as any).EdgeRuntime?.waitUntil(q); };
 
-type Ref = { t: string; h: string; x: string; scan?: boolean; book?: boolean };
-type Db = { n: number; df: Record<string, number>; pages: { id: string; n: number; title: string; author: string; shift: number; scan: boolean; x: string }[] };
+type Ref = { t: string; h: string; x: string; scan?: boolean; book?: boolean; core?: boolean };
+type Db = { n: number; df: Record<string, number>; pages: { id: string; n: number; title: string; author: string; shift: number; label: string; core: boolean; scan: boolean; x: string }[] };
 let cache: { at: number; refs: Ref[] } | null = null;
 async function course(): Promise<Ref[]> {
   if (cache && Date.now() - cache.at < 600000) return cache.refs;
@@ -44,15 +44,21 @@ const plain = (s: string) => s.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-
 const STOP = new Set("من في على الى عن ما ماذا هل كيف لماذا متى اين هو هي هذا هذه ذلك تلك التي الذي الذين ان او ثم لا لم لن قد كان كانت يكون مع كل بين اي اذا عند بعد قبل حتى انا نحن انت له لها به بها فيه فيها شو ليش ايش وش يعني بس عشان شيء اريد ممكن قال قول حديث ايه اشرح معني الفرق فرق اليوم اكتب سعر".split(" "));
 const stem = (w: string) => { let s = w.replace(/^(وال|بال|فال|كال|لل|ال)(?=.{3})/, ""); s = s.replace(/^[وفبلك](?=.{4})/, ""); return s.replace(/(هما|كما|هم|ها|نا|ات|ون|ين|ه|ي|ك)$/, (m, _g, i) => i >= 3 ? "" : m); };
 const words = (s: string) => plain(s).split(/[^\u0621-\u064Aa-zA-Z0-9]+/).filter((w) => w.length > 1 && !STOP.has(w)).map(stem).filter((w) => w.length > 1 && !STOP.has(w));
+// من الصفحة الطويلة يُؤخذ الموضع الأقرب إلى السؤال
+const focus = (x: string, Q: string[], max: number) => {
+  if (x.length <= max) return x; const S = x.split(/(?<=[\n.؟!،])\s*|(?<= )(?=(?:فصل|قال|واعلم|اعلم) )/).flatMap((s) => s.match(/[\s\S]{1,300}(?=\s|$)/g) || []), W = S.map((s) => { const w = new Set(words(s)); return Q.filter((q) => w.has(q)).length; });
+  let best = 0, at = 0, to = S.length; for (let i = 0; i < S.length; i++) { let n = 0, k = i, s = 0; while (k < S.length && n + S[k].length <= max) { n += S[k].length + 1; s += W[k++]; } if (s > best) { best = s; at = i; to = k; } }
+  return S.slice(at, to).join(" ");
+};
 const query = (q: string) => [...new Set(words(q))].slice(0, 24);
 /* BM25 على الدروس والنصوص وصفحات المراجع معًا */
-function search(refs: Ref[], q: string, lib: Db, n = 6): Ref[] {
-  const all = [...refs, ...lib.pages.map((p) => ({ t: `${p.title}، ${p.author}، ص ${p.n + p.shift}`, h: "refs/" + p.id, x: p.x, scan: p.scan, book: true }))], Q = query(q);
+function search(refs: Ref[], q: string, lib: Db, n = 7): Ref[] {
+  const all = [...refs, ...lib.pages.map((p) => ({ t: `${p.title}، ${p.author}، ${p.label.includes("/") ? `ج ${p.label.split("/")[0]} ص ${p.label.split("/")[1]}` : `ص ${p.label || p.n + p.shift}`}`, h: "refs/" + p.id + (p.core ? "/" + p.n : ""), x: p.x, scan: p.scan, core: p.core, book: true }))], Q = query(q);
   const docs = all.map((r: Ref) => words(r.book ? r.x : r.t + " " + r.t + " " + r.x)), avg = docs.reduce((a, d) => a + d.length, 0) / Math.max(1, docs.length), N = refs.length + lib.n;
   const idf = new Map(Q.map((w) => { let df = lib.df[w] || 0; for (let i = 0; i < refs.length; i++) if (docs[i].includes(w)) df++; return [w, df ? Math.log(1 + (N - df + .5) / (df + .5)) : 0]; }));
   const hit = all.map((r, i) => ({ r, s: Q.reduce((a, w) => { const f = docs[i].filter((x) => x === w).length; return a + idf.get(w)! * f * 2.2 / (f + 1.2 * (.25 + .75 * docs[i].length / avg)); }, 0) })).filter((x) => x.s > 1.2).sort((a, b) => b.s - a.s);
   // لا تطغى صفحات الكتب على الدروس ولا العكس
-  let book = 0, own = 0; return hit.filter(({ r }) => r.book ? ++book <= 4 : ++own <= 4).slice(0, n).map((x) => x.r);
+  let book = 0, own = 0; const per: Record<string, number> = {}; return hit.filter(({ r }) => { if (!r.book) return ++own <= 3; const k = r.h.split("/")[1]; return (per[k] = (per[k] || 0) + 1) <= 2 && ++book <= 5; }).slice(0, n).map((x) => x.r);
 }
 
 const RULES = `أنت مساعد منصة تدريبية في تزكية النفس. أجب عن سؤال المتدرّب من المقتطفات المرقّمة فقط.
@@ -60,6 +66,8 @@ const RULES = `أنت مساعد منصة تدريبية في تزكية الن�
 - ضع بعد كل معلومة رقم المقتطف الذي أخذتها منه، هكذا: [1].
 - انقل الآيات والأحاديث وأقوال العلماء حرفيًا كما في المقتطف، أو لا تنقلها.
 - المقتطف الموسوم (كتاب مصوّر) قد تكون فيه أخطاء حروف. اشرح معناه بلغتك واذكر رقمه، ولا تنقل منه آية ولا حديثًا ولا نصًا بين علامتي تنصيص.
+- المقتطف الموسوم (كتاب تراث) فيه كلام عالم متقدم، وقد يرد فيه حديث ضعيف. انسب الكلام إلى مؤلفه باسمه، ولا تنقل منه حديثًا نبويًا أبدًا.
+- إذا اجتمع في المقتطفات أكثر من كتاب يجيب عن السؤال فاجمع بينها، واذكر ما قاله كل عالم.
 - إذا لم تجد الجواب في المقتطفات فاكتب كلمة واحدة فقط: لايوجد
 - لا تُفتِ في الحلال والحرام في حالة شخصية. قل إن هذا يُسأل عنه عالم موثوق.
 - اكتب بعربية واضحة ومختصرة، في فقرة إلى ثلاث فقرات قصيرة، بلا عناوين ولا رموز تنسيق.
@@ -71,7 +79,9 @@ function check(raw: string, ctx: Ref[]): string | "none" | null {
   if (/^لا ?يوجد\.?$/.test(a)) return "none";
   const cited = [...a.matchAll(/\[(\d+)\]/g)].map((m) => +m[1]);
   if (!cited.length || cited.some((n) => n < 1 || n > ctx.length) || a.length < 15 || /[\u3040-\u9FFF\u0400-\u04FF]/.test(a)) return null;
-  const flat = (s: string) => plain(s).replace(/[^\u0621-\u064A]+/g, " ").trim(), all = flat(ctx.filter((c) => !c.scan).map((c) => c.x).join(" "));
+  const flat = (s: string) => plain(s).replace(/[^\u0621-\u064A]+/g, " ").trim(), all = flat(ctx.filter((c) => !c.scan).map((c) => c.x).join(" ")), sure = flat(ctx.filter((c) => !c.scan && !c.core).map((c) => c.x).join(" "));
+  // الحديث لا يُقبل إلا من الدروس وما أضافه المدرّب، ففي كتب التراث الضعيف
+  for (const m of a.matchAll(/(?:رسول الله|النبي|الرسول|ﷺ|وسلم)[^.\n«"“]{0,60}(?:[:：]\s*[«"“]?|[«"“])([^.\n\[»"”]{8,})/g)) if (!sure.includes(flat(m[1]).split(" ").slice(0, 4).join(" "))) return null;
   // ما يُنسب إلى القرآن أو السنة يجب أن يوجد بنصه في مقتطف سليم، ولو بلا أقواس
   for (const m of a.matchAll(/(?:تعالى|عز وجل|وسلم|ﷺ)\s*[:：]\s*([^.\n\[]{8,})/g)) if (!all.includes(flat(m[1]).split(" ").slice(0, 4).join(" "))) return null;
   for (const m of a.matchAll(/﴿([^﴾]+)﴾|«([^»]+)»|"([^"]+)"|“([^”]+)”/g)) { const t = flat(m[1] || m[2] || m[3] || m[4]); if ((m[1] || t.split(" ").length > 4) && !all.includes(t)) return null; }
@@ -124,7 +134,7 @@ Deno.serve(async (req) => {
       return out({ ready: !!(key || GROQ), backup: my.role === "developer" ? !!GROQ : undefined, left, quota, model: key && my.role === "developer" ? (await models())[0]?.id : undefined });
     }
     if (b.action === "pages") {
-      const { data: f } = await db.from("refs").select("id,owner,org_id").eq("id", String(b.ref || "")).maybeSingle();
+      const { data: f } = await db.from("refs").select("id,owner,org_id").eq("id", String(b.ref || "")).is("core", null).maybeSingle();
       const boss = my.role === "developer" || my.super, staff = boss || my.role === "trainer" || my.role === "manager";
       if (!f || !staff || !(boss || f.owner === user.id || (my.role === "manager" && my.org_id === f.org_id))) return out({ error: "not_allowed" }, 403);
       const L = Array.isArray(b.pages) ? b.pages.slice(0, 25) : [], scan = !!b.scanned, total = Math.min(2000, Math.max(0, +b.total | 0));
@@ -146,7 +156,13 @@ Deno.serve(async (req) => {
 
     // نصوص الدورات تُقرأ بصلاحية السائل نفسه، ومراجع الكتب من جهته وحدها
     const mine = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { ...opt, global: { headers: { Authorization: "Bearer " + token } } });
-    const lib = async (t: string): Promise<Db> => { const w = query(t); if (!w.length) return { n: 0, df: {}, pages: [] }; const { data, error } = await db.rpc("search_refs", { p_org: my.org_id, p_words: w }); if (error) throw error; return data; };
+    const lib = async (t: string, ref: string | null = null): Promise<Db> => { const w = query(t); if (!w.length) return { n: 0, df: {}, pages: [] }; const { data, error } = await db.rpc("search_refs", { p_org: my.org_id, p_words: w, p_ref: ref }); if (error) throw error; return data; };
+    // بحث داخل كتاب واحد من كتب المنهج
+    if (find && b.ref) {
+      if (await count(tk, 1) >= 120) return out({ error: "slow" }, 429);
+      const Q = query(q), d = await lib(q, String(b.ref));
+      return out({ hits: d.pages.filter((p) => p.core).slice(0, 20).map((p) => ({ n: p.n, label: p.label, x: focus(p.x.replace(/^## /gm, ""), Q, 260) })) });
+    }
     const [tries, base, { data: texts }, L1] = await Promise.all([count(tk, 1), course(), mine.from("resources").select("title,body,cohort_id").eq("kind", "text").limit(60), lib(sq)]);
     if (tries >= 30) return out({ error: "slow" }, 429);
     const own = (texts || []).flatMap((t) => (t.body.match(/[\s\S]{1,900}(?=\s|$)/g) || []).map((x: string) => ({ t: t.title, h: "class/" + t.cohort_id, x }))), all = [...base, ...own];
@@ -154,7 +170,7 @@ Deno.serve(async (req) => {
     const near = ctx.slice(0, 3).map(({ t, h }) => ({ t, h }));
     if (find) return out({ near });
     if (!ctx.length) return out({ none: true, left });
-    const text = ctx.map((c, i) => `[${i + 1}] ${c.t}${c.scan ? " (كتاب مصوّر)" : ""}\n${c.x.slice(0, 2200)}`).join("\n\n"), ck = `${q}|${prev}|${text}`, old = recent.get(ck);
+    const text = ctx.map((c, i) => `[${i + 1}] ${c.t}${c.scan ? " (كتاب مصوّر)" : c.core ? " (كتاب تراث)" : ""}\n${c.core ? focus(c.x, query(sq), 1700) : c.x.slice(0, 2200)}`).join("\n\n"), ck = `${q}|${prev}|${text}`, old = recent.get(ck);
     if (old && Date.now() - old.at < 3600000) return out({ ...old.v, left });
     const r = await complete(key, [{ role: "system", content: RULES }, { role: "user", content: `المقتطفات:\n${text}\n\n${prev ? `السؤال السابق: ${prev}\n` : ""}السؤال: ${q}` }], ctx);
     if (r.error) return out({ error: r.error, near }, 503);

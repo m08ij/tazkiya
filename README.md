@@ -6,7 +6,7 @@
 
 برنامج تدريبي عربي مجاني عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.
 
-**[افتح المنصة](https://m08ij.github.io/tazkiya/)** &nbsp;|&nbsp; [عن المنصة](https://m08ij.github.io/tazkiya/#about) &nbsp;|&nbsp; [دليل التطوير](docs/DEVELOPMENT.md) &nbsp;|&nbsp; [English](#english)
+**[افتح المنصة](https://m08ij.github.io/tazkiya/)** &nbsp;|&nbsp; **[شاهد الجولة](https://m08ij.github.io/tazkiya/#tour)** &nbsp;|&nbsp; [عن المنصة](https://m08ij.github.io/tazkiya/#about) &nbsp;|&nbsp; [دليل التطوير](docs/DEVELOPMENT.md) &nbsp;|&nbsp; [English](#english)
 
 [![الفحص اليومي](https://github.com/m08ij/tazkiya/actions/workflows/daily.yml/badge.svg)](https://github.com/m08ij/tazkiya/actions/workflows/daily.yml)
 
@@ -16,9 +16,9 @@
 
 ## ما هي؟
 
-ليست كتابًا تقرؤه ثم تغلقه، بل طريق تمشيه: تقيس نفسك، وتدرس درسًا قصيرًا، وتطبّقه في يومك، ثم تحاسب نفسك في المساء. يمكنك أن تبدأ وحدك بلا حساب، أو تنضم إلى دورة يتابعك فيها مدرّب.
+ليست كتابًا تقرؤه ثم تغلقه، بل طريق تمشيه: تقيس نفسك، وتدرس درسًا قصيرًا، وتطبّقه في يومك، وتسجّل وردك، ثم تحاسب نفسك في المساء. يمكنك أن تبدأ وحدك بلا حساب، أو تنضم إلى دورة يتابعك فيها مدرّب.
 
-<img src="docs/phones.webp" alt="المنصة على الهاتف: الرئيسية، وبطاقة اليوم، والرحلة التفاعلية، وصفحة عن المنصة" width="100%">
+<img src="docs/phones.webp" alt="المنصة على الهاتف: الجولة التعريفية، ووردي اليومي، ومحطة بطاقة اليوم، وقارئ الكتب" width="100%">
 
 ## الطريق: ثماني وحدات
 
@@ -39,25 +39,47 @@
 
 | للمتدرّب | للمدرّب ومركز التدريب |
 |---|---|
-| بطاقة لكل يوم من السنة | دورات بخطة ومواعيد ورابط دعوة |
-| مواقف تفاعلية ترى فيها نتيجة اختيارك | متابعة التقدّم ومراجعة الواجبات |
-| دفتر محاسبة لا يراه غيرك | مكتبة للدورة: فيديو وصوت ونصوص |
-| قياس قبل البرنامج وبعده | شهادات يمكن التحقق منها برقم |
-| مساعد ذكي يجيب من مراجع المنصة ويذكر المصدر | مساحة مستقلة لكل مركز، والحسابات بموافقة |
+| ورد يومي متدرّج: الفرائض والأذكار والقرآن والسنن والقيام والتدبر | دورات بخطة ومواعيد ورابط دعوة |
+| عدّاد لكل بند حتى نهاية العام، وتذكير بالأوقات، وخطة تقويم | متابعة التقدّم ومراجعة الواجبات |
+| بطاقة لكل يوم من السنة | مكتبة للدورة: فيديو وصوت ونصوص |
+| مواقف تفاعلية ترى فيها نتيجة اختيارك | شهادات يمكن التحقق منها برقم |
+| دفتر محاسبة لا يراه غيرك | مراجع يضيفها المدرّب فيجيب منها المساعد |
+| قياس قبل البرنامج وبعده | جولة تعريفية تشرح المنصة لكل داخل جديد |
+| مساعد ذكي يجيب من كتب المنهج كاملةً ويذكر الكتاب والصفحة | مساحة مستقلة لكل مركز، والحسابات بموافقة |
 | دخول بالبريد أو بحساب Google | نسخة احتياطية وتحقق بخطوتين لحسابات الإدارة |
 
 <table>
 <tr>
-<td width="50%"><img src="docs/lesson.webp" alt="صفحة درس"><br>درس قصير مع رسم يوضّح الفكرة</td>
-<td width="50%"><img src="docs/journey.webp" alt="الرحلة التفاعلية في الوضع الليلي"><br>الرحلة التفاعلية، في الوضع الليلي</td>
+<td width="50%"><img src="docs/tour.webp" alt="الجولة التعريفية: محطات حول مشكاة مضيئة"><br>الجولة التعريفية: لوحة واحدة تطير بك من محطة إلى محطة</td>
+<td width="50%"><img src="docs/wird.webp" alt="عدّادات الورد اليومي حتى نهاية العام"><br>«وردي»: عدّاد كل عبادة حتى نهاية العام</td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/library.webp" alt="مكتبة المراجع وأرقام الصفحات"><br>المراجع: اضغط رقم الصفحة فتفتح من الكتاب نفسه</td>
 <td width="50%"><img src="docs/trainer.webp" alt="لوحة المدرّب"><br>لوحة المدرّب: ما ينتظره اليوم</td>
-<td width="50%"><img src="docs/account.webp" alt="صفحة الحساب"><br>الحساب: المعلومات والحماية في مكان واحد</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/lesson.webp" alt="صفحة درس"><br>درس قصير مع رسم يوضّح الفكرة</td>
+<td width="50%"><img src="docs/journey.webp" alt="الرحلة التفاعلية"><br>الرحلة التفاعلية: اختر، ثم انظر إلى أين يقودك اختيارك</td>
 </tr>
 </table>
 
 الأسماء في الصور تجريبية.
+
+## الكتب التي يقوم عليها المنهج
+
+يجيب المساعد من هذه الكتب كاملةً (4931 صفحة)، لا من الصفحات المنقولة في الدروس وحدها، ويقرؤها المشترك داخل المنصة بأرقام صفحات المطبوع.
+
+| الكتاب | المؤلف | الرابط |
+|---|---|---|
+| إحياء علوم الدين | أبو حامد الغزالي | [المكتبة الشاملة](https://shamela.ws/book/9472) |
+| مدارج السالكين | ابن القيم | [المكتبة الشاملة](https://shamela.ws/book/8370) |
+| إغاثة اللهفان | ابن القيم | [المكتبة الشاملة](https://shamela.ws/book/11688) |
+| الداء والدواء | ابن القيم | [المكتبة الشاملة](https://shamela.ws/book/158) |
+| الروح | ابن القيم | [المكتبة الشاملة](https://shamela.ws/book/6462) |
+| الفوائد | ابن القيم | [المكتبة الشاملة](https://shamela.ws/book/6832) |
+| تحفة المودود | ابن القيم | [المكتبة الشاملة](https://shamela.ws/book/6266) |
+
+نصوص الكتب من مشروع [OpenITI](https://openiti.org) برخصة [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)، للاستعمال غير التجاري. وقد يرد في كتب التراث حديث ضعيف، لذلك لا ينقل المساعد الأحاديث منها.
 
 ## كيف تعمل؟
 
@@ -67,6 +89,7 @@
 | الاستضافة | GitHub Pages |
 | الحسابات والبيانات | Supabase (PostgreSQL) مع صلاحيات على مستوى كل صف |
 | المساعد | نماذج مجانية عبر OpenRouter وGroq، تجيب من المراجع فقط |
+| التذكير | إشعارات الويب، ترسلها قاعدة البيانات في الوقت الذي يختاره المتدرّب |
 | بلا إنترنت | تعمل الدروس على الجهاز بعد أول زيارة |
 
 ```mermaid
@@ -80,7 +103,8 @@ flowchart LR
 ## الخصوصية والحماية
 
 - لا إعلانات ولا أدوات تتبّع، والخطوط من المنصة نفسها.
-- كل مستخدم يقرأ ما يخصّه فقط، وتُفرض الصلاحيات داخل قاعدة البيانات. لها أكثر من 160 فحصًا آليًا في `tools/test_db.mjs`.
+- كل مستخدم يقرأ ما يخصّه فقط، وتُفرض الصلاحيات داخل قاعدة البيانات. لها 189 فحصًا آليًا في `tools/test_db.mjs`.
+- الورد اليومي لا يراه المدرّب ولا الإدارة، ولا يدخل في النسخة الاحتياطية.
 - كلمات المرور المسرّبة مرفوضة، وسياسة أمان المحتوى تحدّد الخوادم المسموحة.
 - لا مفاتيح سرية ولا بيانات مستخدمين في هذا المستودع.
 
@@ -96,6 +120,9 @@ flowchart LR
 
 **يناير 2027**
 
+- «وردي»: متابعة يومية متدرّجة للعبادات، مع عدّاد حتى نهاية العام وتذكير وخطة تقويم.
+- كتب المنهج السبعة كاملةً داخل المنصة، يقرؤها المشترك ويجيب منها المساعد.
+- جولة تعريفية متحركة لكل من يدخل أول مرة.
 - شريط علوي أبسط، وصفحات حساب ودخول جديدة، وتذييل مرتب.
 - الدخول بحساب Google، والتحقق بخطوتين لحسابات الإدارة.
 - صفحة «عن المنصة»، وظهور أسرع للصفحة الأولى على الهاتف.
@@ -112,7 +139,7 @@ flowchart LR
 
 ## English
 
-**Tazkiya** is a free Arabic training platform about the self, the soul and the mind, grounded in the Quran, the Sunnah and the words of scholars. It has eight units with short lessons, quizzes and assignments, 365 daily cards, interactive scenarios, a private self-accountability journal, trainer-led cohorts and verifiable certificates.
+**Tazkiya** is a free Arabic training platform about the self, the soul and the mind, grounded in the Quran, the Sunnah and the words of scholars. It has eight units with short lessons, quizzes and assignments, a staged daily worship tracker with year-long counters and reminders, 365 daily cards, an assistant that answers from seven complete classical books and cites the page, a zooming guided tour, interactive scenarios, a private self-accountability journal, trainer-led cohorts and verifiable certificates.
 
 It is a static site in plain HTML, CSS and JavaScript with no build step, hosted on GitHub Pages and backed by Supabase with row-level security. Lessons keep working offline. Built by its developer, Mohanad, through vibe coding, with help from Claude.
 

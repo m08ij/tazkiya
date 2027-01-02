@@ -49,7 +49,7 @@ const welcome = (n, c) => `السلام عليكم ${firstName(n)}، قُبل ط
 
 /* ---------- المزامنة ---------- */
 const LOCAL = ['theme', 'people', 'uid', 'cert', 'fs', 'zoom', 'remind'];
-const payload = () => { const o = { ...APP.S }; for (const k of LOCAL) delete o[k]; if (!o.jsync) delete o.weeks; return o; };
+const payload = () => { const o = { ...APP.S }; for (const k of LOCAL) delete o[k]; if (!o.jsync) delete o.weeks; if (!o.wsync) delete o.wird; return o; };
 const merge = (a, b) => {
   const nw = (a.at || 0) >= (b.at || 0) ? a : b, od = nw === a ? b : a, m = { ...od, ...nw, at: Math.max(a.at || 0, b.at || 0) };
   for (const k of LOCAL) if (a[k] === undefined) delete m[k]; else m[k] = a[k];
@@ -57,6 +57,7 @@ const merge = (a, b) => {
   m.quiz = { ...b.quiz }; for (const [k, v] of Object.entries(a.quiz || {})) if (!((m.quiz[k]?.s ?? -1) >= v.s)) m.quiz[k] = v;
   m.task = { ...od.task }; for (const [k, v] of Object.entries(nw.task || {})) if (v || !m.task[k]) m.task[k] = v;
   for (const k of ['cards', 'weeks', 'cal']) m[k] = { ...od[k], ...nw[k] };
+  const wd = APP.wirdMerge(nw, od); if (wd) m.wird = wd;
   m.trips = { ...b.trips }; for (const [k, v] of Object.entries(a.trips || {})) m.trips[k] = [...new Set([...(m.trips[k] || []), ...v])];
   for (const k of ['pre', 'post', 'finished']) m[k] = nw[k] || od[k];
   return m;
@@ -129,7 +130,9 @@ APP.api = {
   say: e => say(e), ai: () => !ready || !db ? null : !user?.approved ? { guest: true } : (ai || loadAi(), ai && { ...ai, dev: user.role === 'developer' }),
   ask: async (q, prev) => { const r = await account({ q, prev }, 'assistant'); if (ai && r.left != null) ai.left = r.left; return r; },
   find: q => account({ action: 'find', q }, 'assistant'), in: () => !!user, teach: () => teaches(), live: (...a) => live(...a),
-  refs: async () => (await ask(db.from('refs').select('id,org_id,owner,kind,title,author,topic,url,pages,total').order('created_at', { ascending: false }))).filter(x => x.org_id === user.org?.id).map(x => ({ ...x, mine: x.owner === user.id || runs() })),
+  refs: async () => (await ask(db.from('refs').select('id,org_id,owner,kind,title,author,topic,url,pages,total,core').order('created_at', { ascending: false }))).filter(x => x.core || x.org_id === user.org?.id).map(x => ({ ...x, mine: !x.core && (x.owner === user.id || runs()) })),
+  page: async (id, n) => { const [[b], [p]] = await Promise.all([ask(db.from('refs').select('id,title,author,url,total').eq('id', id).not('core', 'is', null)), ask(db.from('ref_pages').select('n,label,body').eq('ref_id', id).eq('n', n))]); return { b, p }; },
+  pageOf: async (id, label) => (await ask(db.from('ref_pages').select('n').eq('ref_id', id).eq('label', label)))[0]?.n, findIn: (ref, q) => account({ action: 'find', ref, q }, 'assistant'),
   addRef: async r => ask(db.from('refs').insert(r).select('id,title').single()), delRef: id => ask(db.from('refs').delete().eq('id', id)),
   refPages: async id => { const L = []; for (let i = 0; ; i += 1000) { const r = await ask(db.from('ref_pages').select('n').eq('ref_id', id).order('n').range(i, i + 999)); L.push(...r.map(x => x.n)); if (r.length < 1000) return L; } },
   sendPages: async (ref, pages, total, scanned) => { for (let i = 0; i < pages.length; i += 20) await account({ action: 'pages', ref, pages: pages.slice(i, i + 20), total, scanned }, 'assistant'); },
@@ -141,9 +144,9 @@ APP.unitExtra = id => { const ids = new Set(learning().map(c => c.id)), L = (min
 async function loadOrgs() { if (boss()) { orgs = await ask(db.rpc('org_overview')); APP.drawNav(); } }
 APP.navs = () => {
   const role = me()?.role;
-  if (role === 'trainee') return { badge: { class: unseen() }, ...(ai?.ready ? { nav: [['home', 'الرئيسية'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['ask', 'المساعد الذكي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث']] } : {}) };
+  if (role === 'trainee') return { badge: { class: unseen() }, ...(ai?.ready ? { nav: [['home', 'الرئيسية'], ['wird', 'وردي'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['journey', 'الرحلة'], ['ask', 'المساعد الذكي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث']] } : {}) };
   if (!role) return;
-  const A = [boss() && ['orgs', 'الجهات', 'الجهات'], teaches() && ['class', 'لوحة المدرّب', 'اللوحة'], runs() && ['staff', 'الحسابات والطلبات', 'الحسابات'], ['path', 'المنهج', 'المنهج'], ['home', 'الرئيسية', 'الرئيسية'], ['daily', 'بطاقة اليوم', 'البطاقة'], !boss() && ['journey', 'المواقف', 'المواقف'], ['tools', 'الأدوات', 'الأدوات'], ['refs', 'المراجع', 'المراجع']].filter(Boolean);
+  const A = [boss() && ['orgs', 'الجهات', 'الجهات'], teaches() && ['class', 'لوحة المدرّب', 'اللوحة'], runs() && ['staff', 'الحسابات والطلبات', 'الحسابات'], ['path', 'المنهج', 'المنهج'], ['home', 'الرئيسية', 'الرئيسية'], ['daily', 'بطاقة اليوم', 'البطاقة'], ['wird', 'وردي', 'وردي'], !boss() && ['journey', 'المواقف', 'المواقف'], ['tools', 'الأدوات', 'الأدوات'], ['refs', 'المراجع', 'المراجع']].filter(Boolean);
   return { badge: { staff: waiting, orgs: orgs.filter(o => o.id !== me().org?.id).reduce((a, o) => a + o.pending, 0) }, nav: [...A.map(x => [x[0], x[1]]), ['search', 'بحث']], tabs: A.slice(0, 5).map(x => [x[0], x[2]]) };
 };
 async function loadMine() {
@@ -260,10 +263,10 @@ ACT.recdone = () => { shownCode = null; after(); };
 ACT.newrec = async () => { if (!(await sure('سيبطل رمزك القديم. هل تتابع؟'))) return; try { shownCode = (await account({ action: 'newcode' })).code; user.rec = null; render(); } catch (e) { toast(say(e)); } };
 ACT.out = async () => {
   const wk = !APP.S.jsync && Object.values(APP.S.weeks || {}).some(w => Object.keys(w).length);
-  const v = await modal(`<h2>هل هذا جهازك؟</h2><p>إن كان الجهاز مشتركًا فامسح بياناتك منه. تقدّمك يبقى في حسابك.</p>${wk ? '<p class="note">دفتر المحاسبة محفوظ في هذا الجهاز وحده. إن اخترت المسح ذهب الدفتر معه.</p>' : ''}<div class="row"><button class="btn" value="keep">جهازي، اخرج فقط</button><button class="btn line" value="wipe">مشترك، اخرج وامسح</button><button class="btn text" value="">إلغاء</button></div>`);
+  const v = await modal(`<h2>هل هذا جهازك؟</h2><p>إن كان الجهاز مشتركًا فامسح بياناتك منه. تقدّمك يبقى في حسابك.</p>${wk ? '<p class="note">دفتر المحاسبة محفوظ في هذا الجهاز وحده. إن اخترت المسح ذهب الدفتر معه.</p>' : ''}${!APP.S.wsync && APP.wirdAny() ? '<p class="note">وردك محفوظ في هذا الجهاز وحده. إن اخترت المسح ذهب معه.</p>' : ''}<div class="row"><button class="btn" value="keep">جهازي، اخرج فقط</button><button class="btn line" value="wipe">مشترك، اخرج وامسح</button><button class="btn text" value="">إلغاء</button></div>`);
   if (!v) return;
   if (v === 'wipe') { await sync(); while (busy) await busy; if (state === 'off' && !(await sure('تعذّر حفظ آخر تقدّمك في حسابك الآن. إن مسحت الجهاز فقد يضيع ما أنجزته مؤخرًا. هل تتابع؟', 'امسح على أي حال'))) return; }
-  await leave(v === 'wipe'); toast(v === 'wipe' ? 'خرجت، ومُسحت بياناتك من هذا الجهاز' : 'سجّلت الخروج'); go('home');
+  await APP.pushOff(); await leave(v === 'wipe'); toast(v === 'wipe' ? 'خرجت، ومُسحت بياناتك من هذا الجهاز' : 'سجّلت الخروج'); go('home');
 };
 ACT.outall = async b => { if (!(await sure('يُغلق حسابك على كل جهاز آخر خلال ساعة على الأكثر، ويبقى مفتوحًا هنا. هل تتابع؟', 'أغلقه هناك'))) return; b.disabled = true; try { const { error } = await db.auth.signOut({ scope: 'others' }); if (error) throw error; toast('تم. تُغلق الأجهزة الأخرى خلال ساعة على الأكثر'); } catch (e) { toast(say(e)); } b.disabled = false; };
 ACT.export = async b => { if (!(await sure('يُنزَّل ملف فيه أسماء المتدرّبين وبريدهم وتقدّمهم وواجباتهم. احفظه في مكان خاص ولا ترسله لأحد. هل تتابع؟', 'نزّل الملف'))) return; b.disabled = true; try { const r = await account({ action: 'export' }), u = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' })); dl(u, `tazkiya-backup-${dkey(new Date())}.json`); setTimeout(() => URL.revokeObjectURL(u), 5000); } catch (e) { toast(say(e)); } b.disabled = false; };
@@ -574,6 +577,7 @@ APP.today = () => {
   const list = [
     redo && { t: `عدّل واجب «${C[redo.unit - 1].name}»`, d: esc(redo.feedback.length > 90 ? redo.feedback.slice(0, 90) + '…' : redo.feedback), h: 't/' + redo.unit, b: 'عدّل الواجب' },
     np && { t: np.t, d: `الوحدة ${u.id}: ${u.name}${!st.on ? '، دقائق قليلة' : ''}`, h: np.h, b: st.on ? 'أكمل' : 'ابدأ الدرس' },
+    APP.wirdToday(),
     !S.pre && { t: 'قِس نفسك', d: 'عشر عبارات قصيرة، وتقارن النتيجة في نهاية البرنامج.', h: 'measure', b: 'ابدأ القياس' },
     hw && np?.h !== 't/' + hw.id && { t: `سلّم واجب «${hw.name}»`, d: 'أتممت الوحدة، وبقي أن يقرأ مدرّبك واجبك.', h: 't/' + hw.id, b: 'افتح الواجب' },
     st.due && { n: st.due, t: 'بطاقات حان موعد مراجعتها', h: 'cards', b: 'راجعها' },
@@ -627,11 +631,11 @@ P.verify = code => {
   return live('التحقق من شهادة', 'التحقق من شهادة', '', async () => { const c = (await ask(db.rpc('verify_cert', { p_code: code })))[0]; return (c ? `<div class="cheer">${lamp(1)}<div><h2>شهادة صحيحة</h2><p><b>${esc(c.name)}</b> أتمّ البرنامج في «${esc(c.cohort)}».</p><p>اعتمدها المدرّب ${esc(c.trainer)}، ${date(c.issued_at)}.</p></div></div>` : '<div class="res bad"><p>لا توجد شهادة معتمدة بهذا الرقم. تأكد من كتابته كاملًا.</p></div>') + f; });
 };
 FORM.verify = d => go('verify/' + val(d, 'code').toUpperCase().replace(/[^A-Z0-9]/g, ''));
-P.privacy = () => ['الخصوصية', page('ماذا نحفظ ومن يراه؟', '', `<div class="stack"><div class="tbl st"><table><thead><tr><th scope="col">البيانات</th><th scope="col">أين تُحفظ</th><th scope="col">من يراها في المنصة</th></tr></thead><tbody>${[['تقدّمك بلا حساب', 'في متصفحك فقط', 'أنت'], ['تقدّمك مع حساب', 'في متصفحك وفي حسابك', 'أنت'], ['اسمك وبريدك وآخر دخول واسم دورتك', 'في حسابك', 'أنت ومسؤول جهتك والمشرف العام والمطوّر'], ['إحصاء الجهة: عدد المتدرّبين ومن بدأ وأتمّ، بلا أسماء', 'لدى المنصة', 'مسؤول جهتك والمشرف العام والمطوّر'], ['ملخص تقدّمك: الدروس والاختبارات ومجموع القياس وآخر نشاط', 'في حسابك', 'أنت ومدرّب الدورة التي انضممت إليها والمطوّر'], ['أعطال الصفحات: نص العطل ونوع الجهاز، بلا اسمك', 'لدى المنصة 30 يومًا', 'المطوّر'], ['الواجب الذي سلّمته', 'في الدورة', 'أنت ومدرّب الدورة والمطوّر'], ['روابط المكتبة ونصوصها', 'في الدورة', 'متدرّبو الدورة ومدرّبها والمطوّر'], ['مراجع الجهة', 'العنوان والمؤلف لكل أعضاء الجهة. أما نص الصفحات فيبحث فيه المساعد', 'من أضافه والمسؤول'], ['سؤالك للمساعد', 'لا تحفظه المنصة. يُرسل دون اسمك إلى OpenRouter ومزوّد النموذج المجاني، أو إلى Groq عند الازدحام، وقد يحتفظون به', 'لا أحد في المنصة'], ['دفتر المحاسبة', 'في متصفحك، وفي حسابك إن اخترت ذلك', 'أنت وحدك'], ['شهادة اعتمدها مدرّبك', 'في الدورة', 'كل من يعرف رقم التحقق يرى الاسم والدورة والمدرّب والتاريخ']].map(r => `<tr><th scope="row">${r[0]}</th><td data-l="أين تُحفظ">${r[1]}</td><td data-l="من يراها">${r[2]}</td></tr>`).join('')}</tbody></table></div><p>تُحفظ بيانات الحسابات لدى خدمة Supabase في خادم بألمانيا. مطوّر المنصة يرى تقدّم المتدرّبين وواجباتهم المسلَّمة وقد يراجعها، ويستطيع الوصول إلى قاعدة البيانات عند الصيانة، فلا تكتب في الواجبات ما لا تريد حفظه خارج جهازك.</p><p>كلمة المرور محفوظة مشفّرة ولا يراها أحد. إذا نسيتها يستطيع مسؤول جهتك أو المشرف العام أو المطوّر إصدار رمز لتختار غيرها، ويُسجَّل ذلك ويظهر لك في حسابك. إذا دخلت بحساب جوجل أخذت المنصة اسمك وبريدك وصورتك منه فقط، ولا تصل إلى كلمة مروره ولا رسائلك. لا نستخدم إعلانات ولا أدوات تتبّع، والخطوط من المنصة نفسها. كلمة المرور الجديدة تُقارن بقوائم التسريبات المعروفة بجزء من بصمتها، لا بها هي. يحفظ المطوّر نسخة احتياطية عند الحاجة، بلا دفاتر المحاسبة. ويُمسح سجل الإدارة بعد ستة أشهر، وسجل الأعطال بعد شهر. وإذا شغّلت فيديو أو ملفًا من المكتبة اتصل متصفحك بيوتيوب أو Google أو بموقع الملف. وصور بطاقة اليوم تُعرض من Google Drive أيضًا، وعلامات إنجازها تُحفظ مع تقدّمك. ويمكنك حذف حسابك وكل بياناته من <a href="#account">صفحة الحساب</a>.</p></div>`)];
+P.privacy = () => ['الخصوصية', page('ماذا نحفظ ومن يراه؟', '', `<div class="stack"><div class="tbl st"><table><thead><tr><th scope="col">البيانات</th><th scope="col">أين تُحفظ</th><th scope="col">من يراها في المنصة</th></tr></thead><tbody>${[['تقدّمك بلا حساب', 'في متصفحك فقط', 'أنت'], ['تقدّمك مع حساب', 'في متصفحك وفي حسابك', 'أنت'], ['اسمك وبريدك وآخر دخول واسم دورتك', 'في حسابك', 'أنت ومسؤول جهتك والمشرف العام والمطوّر'], ['إحصاء الجهة: عدد المتدرّبين ومن بدأ وأتمّ، بلا أسماء', 'لدى المنصة', 'مسؤول جهتك والمشرف العام والمطوّر'], ['ملخص تقدّمك: الدروس والاختبارات ومجموع القياس وآخر نشاط', 'في حسابك', 'أنت ومدرّب الدورة التي انضممت إليها والمطوّر'], ['أعطال الصفحات: نص العطل ونوع الجهاز، بلا اسمك', 'لدى المنصة 30 يومًا', 'المطوّر'], ['الواجب الذي سلّمته', 'في الدورة', 'أنت ومدرّب الدورة والمطوّر'], ['روابط المكتبة ونصوصها', 'في الدورة', 'متدرّبو الدورة ومدرّبها والمطوّر'], ['مراجع الجهة', 'العنوان والمؤلف لكل أعضاء الجهة. أما نص الصفحات فيبحث فيه المساعد', 'من أضافه والمسؤول'], ['سؤالك للمساعد', 'لا تحفظه المنصة. يُرسل دون اسمك إلى OpenRouter ومزوّد النموذج المجاني، أو إلى Groq عند الازدحام، وقد يحتفظون به', 'لا أحد في المنصة'], ['دفتر المحاسبة', 'في متصفحك، وفي حسابك إن اخترت ذلك', 'أنت وحدك'], ['وردي اليومي: ما سجّلته وخططك', 'في متصفحك، وفي حسابك إن اخترت ذلك', 'أنت وحدك'], ['تذكيرات الورد: عنوان الإشعار وأوقاته', 'في حسابك حتى توقفها. الإشعار يمرّ فارغًا عبر خدمة متصفحك، ونصه يُكتب على جهازك', 'لا أحد في المنصة'], ['شهادة اعتمدها مدرّبك', 'في الدورة', 'كل من يعرف رقم التحقق يرى الاسم والدورة والمدرّب والتاريخ']].map(r => `<tr><th scope="row">${r[0]}</th><td data-l="أين تُحفظ">${r[1]}</td><td data-l="من يراها">${r[2]}</td></tr>`).join('')}</tbody></table></div><p>تُحفظ بيانات الحسابات لدى خدمة Supabase في خادم بألمانيا. مطوّر المنصة يرى تقدّم المتدرّبين وواجباتهم المسلَّمة وقد يراجعها، ويستطيع الوصول إلى قاعدة البيانات عند الصيانة، فلا تكتب في الواجبات ما لا تريد حفظه خارج جهازك.</p><p>كلمة المرور محفوظة مشفّرة ولا يراها أحد. إذا نسيتها يستطيع مسؤول جهتك أو المشرف العام أو المطوّر إصدار رمز لتختار غيرها، ويُسجَّل ذلك ويظهر لك في حسابك. إذا دخلت بحساب جوجل أخذت المنصة اسمك وبريدك وصورتك منه فقط، ولا تصل إلى كلمة مروره ولا رسائلك. لا نستخدم إعلانات ولا أدوات تتبّع، والخطوط من المنصة نفسها. كلمة المرور الجديدة تُقارن بقوائم التسريبات المعروفة بجزء من بصمتها، لا بها هي. يحفظ المطوّر نسخة احتياطية عند الحاجة، بلا دفاتر المحاسبة ولا الأوراد. ويُمسح سجل الإدارة بعد ستة أشهر، وسجل الأعطال بعد شهر. وإذا شغّلت فيديو أو ملفًا من المكتبة اتصل متصفحك بيوتيوب أو Google أو بموقع الملف. وصور بطاقة اليوم تُعرض من Google Drive أيضًا، وعلامات إنجازها تُحفظ مع تقدّمك. ويمكنك حذف حسابك وكل بياناته من <a href="#account">صفحة الحساب</a>.</p></div>`)];
 
 APP.wipeRemote = async () => { APP.S.uid = user?.id; if (user) { store(); await sync(true); } };
 APP.staffHome = () => { if (!isStaff()) return; const k = waiting; return `<h1>أهلًا ${esc((APP.S.name || '').trim().split(' ')[0])}</h1><p>${k ? `طلبات تسجيل بانتظار موافقتك: <b>${k}</b>` : 'لا طلبات تسجيل جديدة الآن.'}</p><div class="row">${teaches() ? '<a class="btn lit big" href="#class">افتح لوحة المدرّب</a>' : ''}${runs() ? `<a class="btn ${teaches() ? 'line' : 'lit'} big" href="#staff">الحسابات والطلبات</a>` : ''}</div>`; };
-APP.signedIn = () => !!user; APP.isStaff = isStaff; APP.call = account;
+APP.rpc = (n, a) => ask(db.rpc(n, a)); APP.signedIn = () => !!user; APP.isStaff = isStaff; APP.call = account;
 APP.afterRender = badge;
 /* أعطال المتصفح تصل إلى لوحة المطوّر بلا هوية صاحبها */
 let sent = 0;
@@ -657,8 +661,8 @@ let fromG = false;
     // أُغلقت الجلسة من جهاز آخر أو بتغيير كلمة المرور: لا تبقى بيانات صاحبها ظاهرة، وتعود إليه عند دخوله
     if (!data.session && APP.S.uid && !localStorage.getItem('tazkiya-auth')) { localStorage.setItem(slot(APP.S.uid), JSON.stringify(APP.S)); APP.S = { ...APP.blank(), theme: APP.S.theme }; store(); render(true); }
   } catch (e) { console.warn(e); }
-  ready = true; badge(); APP.drawNav();
-  if (/^(|#home|#(account|class|join|staff|org|ask|refs|daily|l\/|t\/|verify\/).*)$/.test(location.hash) && !typing()) render(true);
+  ready = true; badge(); APP.drawNav(); if (user) APP.pushTouch(); APP.tourOnce(isStaff());
+  if (/^(|#home|#(account|class|join|staff|org|ask|refs|daily|wird|l\/|t\/|verify\/).*)$/.test(location.hash) && !typing()) render(true);
   db?.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && user && !leaving) setTimeout(() => location.reload()); });
 })();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw/.test(location.search))) addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=' + APP.V).catch(() => {}));

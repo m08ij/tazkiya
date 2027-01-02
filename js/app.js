@@ -58,7 +58,7 @@ const block = b => {
 };
 
 /* ---------- الصفحات ---------- */
-const NAV = [['home', 'الرئيسية'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث'], ['about', 'عن المنصة']];
+const NAV = [['home', 'الرئيسية'], ['wird', 'وردي'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['journey', 'الرحلة التفاعلية'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث'], ['about', 'عن المنصة']];
 let route = 'home', first = true;
 const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
 const TICON = { class: 'coach', staff: 'cert', org: 'orgs', ask: 'ask', refs: 'sources', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
@@ -75,7 +75,7 @@ P.home = () => {
   if (me) return ['الرئيسية', `<section class="hero me${first ? ' enter' : ''}"><div class="wrap"><div class="say"><h1>${me.h}</h1><p>${me.p}</p><div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div>${np ? `<a class="btn lit big" href="#${np.h}">${on ? 'أكمل' : 'ابدأ'}: ${np.t}</a>` : '<a class="btn lit big" href="#cert">افتح شهادتك</a>'}</div>${climb()}</div></section>${APP.dailyBand?.() || ''}
   <section class="sec"><div class="wrap split wide"><div class="stack"><h2>${me.title}</h2>${todo(me.list)}</div><div class="stack">${me.side}${installCard()}</div></div></section>
   <section class="sec"><div class="wrap"><div class="head"><h2>أدوات ترافقك كل يوم</h2></div>${toolTiles()}</div></section>`, () => { glow(); APP.dailyFill?.(); }];
-  return ['الرئيسية', `<section class="hero${first ? ' enter' : ''}"><div class="wrap"><div class="say">${w ? w : `<h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><a class="btn line big" href="#path">تصفّح الوحدات</a></div>`}</div>
+  return ['الرئيسية', `<section class="hero${first ? ' enter' : ''}"><div class="wrap"><div class="say">${w ? w : `<h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p><div class="row"><a class="btn lit big" href="#${np ? np.h : 'cert'}">${!np ? 'افتح شهادتك' : on ? 'أكمل من حيث توقفت' : 'ابدأ الدرس الأول'}</a><button class="btn line big" data-act="tour">جولة في المنصة</button></div>`}</div>
   ${climb()}</div></section>${APP.dailyBand?.() || ''}
   <div class="wrap"><div class="here">${cu ? star(cu, 'gold') + `<div><p class="mut">${on ? 'محطتك التالية' : 'محطتك الأولى'}</p><p class="big">${np.t}</p><p class="mut">الوحدة ${cu.id}: ${cu.name}</p></div>` : `<div><p class="big">أتممت كل المحطات</p></div>`}<div class="prog"><p><b>${n}</b> من ${a.length} محطة</p><div class="bar"><i style="width:${n / a.length * 100}%"></i></div></div></div></div>
   <section class="sec"><div class="wrap"><div class="head"><h2>ثماني وحدات، تبدأ بك وتنتهي بالطمأنينة</h2></div><ul class="tiles">${C.map(u => `<li><a href="#${goUnit(u)}" class="c${u.id}">${star(u)}<h3>${u.id}. ${u.name}</h3><p>${u.sum}</p><span class="st">${full(u) ? 'مكتملة' : cnt(u) ? `أنجزت ${cnt(u)} من ${parts(u).length}` : `${u.lessons.length} دروس واختبار`}</span></a></li>`).join('')}</ul></div></section>
@@ -175,7 +175,7 @@ const fresh = () => deck.filter(c => !S.cards[c.k]);
 function toolTiles() {
   const d = due().length, today = dayCount(daysAgo(0));
   return `<ul class="tiles four">${[
-    ...(APP.dailyTile ? [APP.dailyTile()] : []),
+    ...(APP.wirdTile ? [APP.wirdTile()] : []), ...(APP.dailyTile ? [APP.dailyTile()] : []),
     ['now', 'c3', 'لحظة الآن', 'غضب أو حزن أو خاطرة تلحّ؟ أربع خطوات قصيرة مع ضوء تتنفّس معه.', 'افتحها وقت الشدة'],
     ['cards', 'c2', 'بطاقات الحفظ', 'آيات وأحاديث الدروس، تعود إليك في وقتها حتى تثبت.', d ? `${d} للمراجعة اليوم` : `${Object.keys(S.cards).length} من ${deck.length} بدأت حفظها`],
     ['journal', 'c1', 'دفتر المحاسبة', 'عشر علامات قبل النوم، ونظرة على آخر ثلاثين يومًا.', today ? `وضعت ${today} من 10 اليوم` : 'لم تحاسب نفسك اليوم بعد'],
@@ -223,6 +223,10 @@ const LN = C.reduce((n, u) => n + u.lessons.length, 0);
 P.data = () => ['بياناتي', page('بياناتي', 'تقدّمك محفوظ في هذا المتصفح. نزّل نسخة احتياطية إن كنت تعمل بلا حساب.', `<section class="panel stack" style="max-width:720px"><div class="row"><button class="btn" data-act="backup">نزّل نسخة احتياطية</button><button class="btn line" data-act="pick">استرجع نسخة</button><input type="file" id="file" accept="application/json,.json" hidden></div><p><button class="btn danger" data-act="wipe">امسح كل بياناتي</button></p></section>`)];
 
 /* عن المنصة */
+/* ---------- الجولة التعريفية: تُعرض مرة على كل من يدخل أول مرة، وتبقى متاحة ---------- */
+const tour = async auto => { try { if (!$('#tourcss')) await new Promise((ok, no) => { const l = document.createElement('link'); l.id = 'tourcss'; l.rel = 'stylesheet'; l.href = 'css/tour.css?v=' + APP.V; l.onload = ok; l.onerror = no; document.head.append(l); }); const m = await import(new URL('js/tour.js?v=' + APP.V, document.baseURI).href); if (auto && !/^#?(home)?$/.test(location.hash)) return; m.open(auto); } catch (e) { console.warn(e); if (!auto) toast('تعذّر فتح الجولة. تحقق من الاتصال'); } };
+APP.tourOnce = staff => { if (S.tour || staff || !/^#?(home)?$/.test(location.hash) || sessionStorage.getItem('tz-tour')) return; setTimeout(() => { if (S.tour || document.hidden || $('dialog[open]') || !/^#?(home)?$/.test(location.hash)) return; sessionStorage.setItem('tz-tour', 1); tour(true); }, 1400); };
+P.tour = () => ['جولة في المنصة', page('جولة في المنصة', 'دقيقة ونصف تعرف بعدها من أين تبدأ وكيف تستفيد.', `<div class="stack"><div class="row"><button class="btn big" data-act="tour">شاهد الجولة</button></div><p class="mut">تمرّ الجولة على المسار، ووردك اليومي، وبطاقة اليوم، والمساعد والمراجع، ولحظة الآن، ومدرّبك، والشهادة.</p></div>`), () => tour()];
 P.about = () => {
   const les = C.reduce((n, u) => n + u.lessons.length, 0), row = ([i, h, t, x]) => `<li><a href="#${h}">${ICON[i]}<div><b>${t}</b><p>${x}</p></div></a></li>`;
   return ['عن المنصة', page('عن المنصة', 'مكان هادئ تتعرّف فيه إلى نفسك، وتتدرّب على تزكيتها خطوة بعد خطوة.', `<div class="about">
@@ -259,13 +263,13 @@ async function drawCert() {
   T(`ثماني وحدات، ${LN} درسًا، وثمانية اختبارات`, 825, '400 34px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA'); T(S.finished.split('-').reverse().map(Number).join(' / '), 950, '400 32px "IBM Plex Sans Arabic",Tahoma', '#A9C3CA');
 }
 
-P.sources = () => ['المراجع', page('المراجع ومنهج التوثيق', 'الأمانة في النقل جزء من التزكية.', `<div class="split"><section class="stack"><h2>كتب العلماء</h2><ul class="src">${SOURCES.map(s => `<li><b>${s[1]}</b><br>${s[0]}<br><span class="mut">مواضع النقل: ${s[2]}</span></li>`).join('')}</ul><p class="mut">أرقام الصفحات بحسب ترقيم المكتبة الشاملة.</p></section><div class="stack"><section class="stack"><h2>كيف وثّقنا؟</h2><p>المحتوى مبني على ملف «النفس والروح والعقل: بين تزكية النفس واتباع الهوى».</p><p>نصوص الآيات من نص مشروع تنزيل عبر واجهة alquran.cloud، وقد يُقتطع من الآية موضع الشاهد. اضغط اسم السورة تحت أي آية لتفتحها كاملة.</p><p>أحاديث البخاري ومسلم صحيحة، وما سواهما مذكور برقمه، ودرجات السنن بحسب الألباني غالبًا.</p><p>الجداول والأمثلة اليومية والمقياس والأسئلة صياغة توضيحية، وليست من كلام العلماء.</p><p>في المسائل الشرعية الخاصة يُسأل أهل العلم، وفي الأعراض النفسية يُراجع المختص.</p></section><section class="stack"><h2>أقوال مشهورة تركناها</h2><ul class="src"><li>«أعدى عدوك نفسك التي بين جنبيك»: ذكر العراقي أن في إسناده أحد الوضّاعين.</li><li>«رجعنا من الجهاد الأصغر إلى الجهاد الأكبر»: قال البيهقي إن في إسناده ضعفًا.</li><li>«الكيّس من دان نفسه»: حسّنه الترمذي وضعّفه الألباني وغيره، فلم يُبنَ عليه حكم.</li></ul></section><section class="stack"><h2>دراسات وإرشادات</h2><ul class="src"><li>لالي وزملاؤها (2010)، كيف تتكوّن العادات، كلية لندن الجامعية.</li><li>تحليل تلوي (2024)، إعادة تفسير الموقف والصلابة النفسية.</li><li>تجربة عشوائية (2023)، التنشيط السلوكي المكيّف للمسلمين.</li><li>منظمة الصحة العالمية (2022/2023)، إرشادات برامج دعم الوالدين.</li></ul></section></div></div>`)];
+P.sources = () => ['المراجع', page('المراجع ومنهج التوثيق', 'الأمانة في النقل جزء من التزكية.', `<div class="split"><section class="stack"><h2>كتب العلماء</h2><ul class="src">${SOURCES.map(s => `<li><b>${s[1]}</b><br>${s[0]}<br><span class="mut">مواضع النقل: ${s[2]}</span><br><a href="https://shamela.ws/book/${s[3]}" target="_blank" rel="noopener">اقرأه في المكتبة الشاملة</a></li>`).join('')}</ul><p class="mut">أرقام الصفحات بحسب ترقيم المكتبة الشاملة.</p><p>الكتب السبعة كاملة في <a href="#refs">مكتبة المراجع</a>، ويبحث المساعد فيها كلها. نصوصها من مدوّنة <a href="https://github.com/OpenITI" target="_blank" rel="noopener">OpenITI</a> المفتوحة، برخصة CC BY-NC-SA 4.0.</p></section><div class="stack"><section class="stack"><h2>كيف وثّقنا؟</h2><p>المحتوى مبني على ملف «النفس والروح والعقل: بين تزكية النفس واتباع الهوى».</p><p>نصوص الآيات من نص مشروع تنزيل عبر واجهة alquran.cloud، وقد يُقتطع من الآية موضع الشاهد. اضغط اسم السورة تحت أي آية لتفتحها كاملة.</p><p>أحاديث البخاري ومسلم صحيحة، وما سواهما مذكور برقمه، ودرجات السنن بحسب الألباني غالبًا.</p><p>الجداول والأمثلة اليومية والمقياس والأسئلة صياغة توضيحية، وليست من كلام العلماء.</p><p>في المسائل الشرعية الخاصة يُسأل أهل العلم، وفي الأعراض النفسية يُراجع المختص.</p></section><section class="stack"><h2>أقوال مشهورة تركناها</h2><ul class="src"><li>«أعدى عدوك نفسك التي بين جنبيك»: ذكر العراقي أن في إسناده أحد الوضّاعين.</li><li>«رجعنا من الجهاد الأصغر إلى الجهاد الأكبر»: قال البيهقي إن في إسناده ضعفًا.</li><li>«الكيّس من دان نفسه»: حسّنه الترمذي وضعّفه الألباني وغيره، فلم يُبنَ عليه حكم.</li></ul></section><section class="stack"><h2>دراسات وإرشادات</h2><ul class="src"><li>لالي وزملاؤها (2010)، كيف تتكوّن العادات، كلية لندن الجامعية.</li><li>تحليل تلوي (2024)، إعادة تفسير الموقف والصلابة النفسية.</li><li>تجربة عشوائية (2023)، التنشيط السلوكي المكيّف للمسلمين.</li><li>منظمة الصحة العالمية (2022/2023)، إرشادات برامج دعم الوالدين.</li></ul></section></div></div>`)];
 
 /* ---------- التوجيه ---------- */
 const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', data: 'account', privacy: 'account' };
-const TABS = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['class', 'دورتي']];
+const TABS = [['home', 'الرئيسية'], ['path', 'المسار'], ['wird', 'وردي'], ['tools', 'أدواتي'], ['class', 'دورتي']];
 /* شرح قصير لكل باب، يظهر في قائمة الهاتف */
-const WHAT = { about: 'ما هي وكيف صُنعت', home: 'خطوتك التالية', path: 'الدروس والاختبارات', journey: 'مواقف تختار فيها', tools: 'محاسبة وحفظ كل يوم', daily: 'خطوة صغيرة كل يوم', class: 'دورتك ومدرّبك', staff: 'الطلبات والأعضاء', orgs: 'كل المراكز', refs: 'الكتب والمحاضرات', ask: 'اسأل وخذ الجواب بمرجعه', cert: 'شهادتك عند الإتمام', search: 'كلمة في كل الدروس' };
+const WHAT = { tour: 'دقيقة ونصف تعرّفك بكل شيء', wird: 'عبادتك اليومية وعدّادك', about: 'ما هي وكيف صُنعت', home: 'خطوتك التالية', path: 'الدروس والاختبارات', journey: 'مواقف تختار فيها', tools: 'محاسبة وحفظ كل يوم', daily: 'خطوة صغيرة كل يوم', class: 'دورتك ومدرّبك', staff: 'الطلبات والأعضاء', orgs: 'كل المراكز', refs: 'الكتب والمحاضرات', ask: 'اسأل وخذ الجواب بمرجعه', cert: 'شهادتك عند الإتمام', search: 'كلمة في كل الدروس' };
 const SIZE = [['عادي', 0], ['كبير', 1], ['أكبر', 2]], applyZoom = () => { document.documentElement.dataset.zoom = S.zoom || 0; };
 function drawNav(r = route) {
   const own = APP.navs?.() || {}, at = h => (TAB[r] || r) === h ? ' aria-current="page"' : '', n = h => own.badge?.[h] ? `<b class="cnt">${own.badge[h]}<span class="vh"> بانتظارك</span></b>` : '';
@@ -273,11 +277,11 @@ function drawNav(r = route) {
   const N = own.nav || NAV, all = N.some(x => x[0] === 'about') ? N : [...N, ['about', 'عن المنصة']], link = ([h, t]) => `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h] || ''}<span>${t}${n(h)}<small>${WHAT[h] || ''}</small></span></a>`, rest = all.slice(6);
   $('#nav').innerHTML = all.slice(0, 6).map(link).join('') + `<div class="more"><button type="button" data-act="more" aria-expanded="false" aria-controls="drop"${rest.some(([h]) => at(h)) ? ' class="on"' : ''}>المزيد</button><div id="drop">${rest.map(link).join('')}</div></div>` + `<div class="prefs"><span id="szl">حجم الخط</span><div class="sz" role="group" aria-labelledby="szl">${SIZE.map(([t, v]) => `<button data-act="zoom" data-v="${v}" aria-pressed="${(S.zoom || 0) === v}">${t}</button>`).join('')}</div><button data-act="theme">${isDark() ? 'وضع النهار' : 'وضع الليل'}</button></div>`;
   // المساعد في وسط الشريط على الهاتف، مكان الباب الأقل استعمالًا
-  let T = own.tabs || TABS; if (APP.hasAi) { T = T.length > 4 ? T.filter(([h]) => h !== (own.tabs ? 'path' : 'journey')).slice(0, 4) : T; T = [...T.slice(0, 2), null, ...T.slice(2)]; }
+  let T = own.tabs || TABS; if (APP.hasAi) { T = T.length > 4 ? T.filter(([h]) => h !== (own.tabs ? 'path' : 'tools')).slice(0, 4) : T; T = [...T.slice(0, 2), null, ...T.slice(2)]; }
   $('#tabs').innerHTML = T.map(x => x || ['', '']).map(([h, t]) => !h ? '<span class="gap" aria-hidden="true">المساعد</span>' : `<a href="#${h}"${at(h)}>${ICON[TICON[h] || h]}${t}${n(h)}</a>`).join('');
 }
 function render(keep) {
-  const [r, id] = (location.hash.slice(1) || 'home').split('/');
+  const [r, ...rest] = (location.hash.slice(1) || 'home').split('/'), id = rest.length ? rest.join('/') : undefined;
   if (r === 'main') return;
   if (r !== 'j') trip = null; if (r !== 'q') qz = null; if (r !== 'now') nw = null; if (r !== 'cards') cd = null; route = r; if (r !== 'measure') measuring = null; if (r !== 'journal') wk = 0;
   const own = Object.prototype.hasOwnProperty.call(P, r);
@@ -330,6 +334,7 @@ document.addEventListener('submit', e => {
     case 'measure': S[f.dataset.mode] = MEASURE.map((_, i) => +d.get('m' + i)); measuring = null; save(); render(); toast('حُفظ القياس'); break;
   }
 });
+ACT.tour = () => tour();
 ACT.install = async () => { const p = inst; inst = null; await p?.prompt(); render(true); };
 ACT.iosHow = () => modal('<h2>على آيفون</h2><ol class="how"><li><div><b>افتح المنصة في Safari</b></div></li><li><div><b>اضغط زر المشاركة</b>المربع الذي يخرج منه سهم.</div></li><li><div><b>اختر «إضافة إلى الشاشة الرئيسية»</b></div></li></ol><div class="row"><button class="btn">فهمت</button></div>');
 ACT.again = () => { qz = null; render(); };
@@ -357,6 +362,6 @@ $('.skip').onclick = e => { e.preventDefault(); main.focus(); };
 $('#mark').innerHTML = lamp(1);
 applyTheme(); applyFs(); applyZoom(); APP.start = () => { addEventListener('hashchange', () => render()); render(); };
 APP.stat = () => ({ day: dayCount(daysAgo(0)), due: due().length, on: started() });
-Object.assign(APP, { drawNav, modal, sure, todo, nowUnit, $, $$, esc, P, ACT, FORM, page, toast, save, store, render, go, C, KEY, PASS, LN, lid, full, passed, sum, dkey, dl, lamp, blank, blankFill, nextPart });
+Object.assign(APP, { block, drawNav, modal, sure, todo, nowUnit, $, $$, esc, P, ACT, FORM, page, toast, save, store, render, go, C, KEY, PASS, LN, lid, full, passed, sum, dkey, dl, lamp, blank, blankFill, nextPart });
 Object.defineProperty(APP, 'S', { get: () => S, set: v => { S = v; } });
 })();
