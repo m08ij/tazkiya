@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite'; import { pgcrypto } from '@electr
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create schema extensions; create extension pgcrypto schema extensions;
 create table auth.users(id uuid primary key default gen_random_uuid(), email text, last_sign_in_at timestamptz, email_confirmed_at timestamptz default now(), created_at timestamptz default now(), raw_user_meta_data jsonb default '{}');
-create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid',true),'')::uuid $$; create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid); grant usage on schema auth, public, extensions to anon, authenticated; grant execute on function auth.uid to public;`);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid',true),'')::uuid $$; create table auth.mfa_factors(id uuid primary key default gen_random_uuid(), user_id uuid, status text); create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('t.jwt',true),''),'{}')::jsonb $$; grant execute on function auth.jwt to public; create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid); grant usage on schema auth, public, extensions to anon, authenticated; grant execute on function auth.uid to public;`);
 const files = readdirSync('supabase/migrations').sort(), run = f => db.exec(readFileSync('supabase/migrations/' + f, 'utf8'));
 for (const f of files.slice(0, 4)) await run(f);
 const mk = async (n, o = {}) => (await db.query(`insert into auth.users(email,raw_user_meta_data) values ($1,$2) returning id`, [n + '@x.test', { name: n, ...o }])).rows[0].id;
@@ -77,4 +77,16 @@ await db.query(`insert into recovery(user_id,hash,by_name) values ('${s1}','h1',
 const before = (await db.query('select count(*)::int c from auth.users')).rows[0].c; await db.query(`insert into auth.users(email,raw_user_meta_data,email_confirmed_at) values ('ghost@x.test','{"name":"Ghost"}',null)`); ok('ghost hidden from staff', !(await as(D, 'select * from staff_users()')).some(x => x.name === 'Ghost'));
 await db.query(`insert into auth.sessions(user_id) values ('${s1}'),('${s2}')`); await db.query(`select end_sessions('${s1}')`); ok('only own sessions ended', (await db.query('select user_id from auth.sessions')).rows.every(x => x.user_id === s2));
 await db.query(`select tidy('ghost@x.test')`); ok('tidy removes only ghost', (await db.query('select count(*)::int c from auth.users')).rows[0].c === before);
+const jwt = v => db.exec(`select set_config('t.jwt','${v}',false)`);
+await db.query(`insert into auth.mfa_factors(user_id,status) values ('${D}','unverified')`); ok('unverified factor changes nothing', Array.isArray(await as(D, 'select * from staff_users()')));
+await db.query(`update auth.mfa_factors set status='verified'`); await jwt('{"aal":"aal1"}');
+for (const q of ['select * from staff_users()', 'select platform_health()', 'select * from org_overview()', `select set_role('${s1}','trainer')`]) ok('aal1 blocked: ' + q, typeof await as(D, q) === 'string');
+ok('aal1 sees only self', (await as(D, 'select id from profiles')).every(x => x.id === D)); ok('aal1 no cohort insert', typeof await as(D, `insert into cohorts(owner,name) values ('${D}','x y')`) === 'string');
+await jwt('{"aal":"aal2"}'); ok('aal2 allowed', Array.isArray(await as(D, 'select * from staff_users()'))); await jwt('{}'); await db.query('delete from auth.mfa_factors');
+await db.query(`insert into auth.users(id,email,raw_user_meta_data) values ('00000000-0000-4000-8000-00000000a001','g@x.test','{"name":"G"}')`); const G = '00000000-0000-4000-8000-00000000a001';
+const co = (await db.query('select code, org_id from cohorts limit 1')).rows[0]; await db.query('update orgs set open=true where id=$1', [co.org_id]);
+await as(G, `select claim_signup('nope','zz')`); ok('bad join ignored', (await db.query(`select join_code from profiles where id='${G}'`)).rows[0].join_code === null);
+await as(G, `select claim_signup('${co.code}',null)`); const gp = (await db.query(`select * from profiles where id='${G}'`)).rows[0]; ok('google join linked, still pending', gp.join_code === co.code && gp.org_id === co.org_id && !gp.approved);
+const was = (await db.query(`select org_id, join_code from profiles where id='${s1}'`)).rows[0]; await as(s1, `select claim_signup('${co.code}','main')`); ok('approved user cannot move', JSON.stringify((await db.query(`select org_id, join_code from profiles where id='${s1}'`)).rows[0]) === JSON.stringify(was));
+await no('anon claim', '', `select claim_signup('a','b')`, null, 'anon');
 console.log(n, 'checks', bad, 'failed');

@@ -58,10 +58,10 @@ const block = b => {
 };
 
 /* ---------- الصفحات ---------- */
-const NAV = [['home', 'الرئيسية'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث']];
+const NAV = [['home', 'الرئيسية'], ['daily', 'بطاقة اليوم'], ['path', 'المسار'], ['journey', 'الرحلة التفاعلية'], ['tools', 'أدواتي'], ['class', 'دورتي'], ['refs', 'المراجع'], ['cert', 'الشهادة'], ['search', 'بحث'], ['about', 'عن المنصة']];
 let route = 'home', first = true;
 const page = (title, lead, body) => `<section class="lead at-${route}"><div class="wrap"><div><h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}</div>${ICON[TICON[route] || route] || ICON.path}</div></section><div class="wrap page">${body}</div>`;
-const TICON = { class: 'coach', staff: 'cert', org: 'orgs', ask: 'ask', refs: 'sources', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
+const TICON = { about: 'sources', class: 'coach', staff: 'cert', org: 'orgs', ask: 'ask', refs: 'sources', data: 'sources', join: 'coach', account: '1', privacy: 'sources', verify: 'cert' }, FORM = {}, P = {};
 
 /* قائمة «ماذا بعد؟» المشتركة بين المتدرّب والمدرّب */
 const todo = L => { const k = L.findIndex(x => !x.done); return `<ul class="todo">${L.map((x, i) => `<li class="${x.done ? 'ok' : i === k ? 'hot' : ''}"><span class="mk" aria-hidden="true">${x.done ? '✓' : x.n ?? ''}</span><div><b>${x.t}</b>${x.d ? `<small>${x.d}</small>` : ''}</div>${x.done ? '' : x.act ? `<button class="btn${i === k ? '' : ' line'}" data-act="${x.act}"${x.v ? ` data-v="${x.v}"` : ''}>${x.b}</button>` : `<a class="btn${i === k ? '' : ' line'}" href="#${x.h}">${x.b}</a>`}</li>`).join('')}</ul>`; };
@@ -222,6 +222,18 @@ P.search = () => ['بحث', page('ابحث في المنهج', 'في الدرو�
 const LN = C.reduce((n, u) => n + u.lessons.length, 0);
 P.data = () => ['بياناتي', page('بياناتي', 'تقدّمك محفوظ في هذا المتصفح. نزّل نسخة احتياطية إن كنت تعمل بلا حساب.', `<section class="panel stack" style="max-width:720px"><div class="row"><button class="btn" data-act="backup">نزّل نسخة احتياطية</button><button class="btn line" data-act="pick">استرجع نسخة</button><input type="file" id="file" accept="application/json,.json" hidden></div><p><button class="btn danger" data-act="wipe">امسح كل بياناتي</button></p></section>`)];
 
+/* عن المنصة */
+P.about = () => {
+  const les = C.reduce((n, u) => n + u.lessons.length, 0), row = ([i, h, t, x]) => `<li><a href="#${h}">${ICON[i]}<div><b>${t}</b><p>${x}</p></div></a></li>`;
+  return ['عن المنصة', page('عن المنصة', 'مكان هادئ تتعرّف فيه إلى نفسك، وتتدرّب على تزكيتها خطوة بعد خطوة.', `<div class="about">
+  <section class="split wide"><div class="stack"><h2>ما هي منصة تزكية؟</h2><p>برنامج تدريبي عربي عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء. ليس كتابًا تقرؤه ثم تغلقه، بل طريق تمشيه: تقيس نفسك، وتدرس درسًا قصيرًا، وتطبّقه في يومك، ثم تحاسب نفسك في المساء.</p><p>يتابع معك مدرّب إن انضممت إلى دورة، ويمكنك أن تبدأ وحدك الآن بلا حساب.</p><div class="row"><a class="btn big" href="#path">تصفّح الوحدات</a>${S.uid ? '' : '<a class="btn line big" href="#account/new">أنشئ حسابًا</a>'}</div></div>
+  <figure class="mish">${lamp(1)}<figcaption><b>لماذا المشكاة؟</b>لأن القلب في هذه المنصة ضوء: يخفت مع الهوى ويعود مع التزكية. وكلما أتممت وحدة أضاءت درجة من سلّمك.</figcaption></figure></section>
+  <section class="stack"><h2>ماذا تجد فيها؟</h2><ul class="offers">${[['path', 'path', `${C.length} وحدات فيها ${les} درسًا`, 'كل وحدة دروس قصيرة، ثم اختبار وواجب من حياتك.'], ['daily', 'daily', 'بطاقة لكل يوم', '365 بطاقة، في كل واحدة معنى وخطوة صغيرة.'], ['journey', 'journey', 'رحلة تفاعلية', 'مواقف من الحياة تختار فيها، وترى نتيجة اختيارك.'], ['journal', 'journal', 'دفتر محاسبة', 'عشر علامات كل ليلة، لا يراها غيرك.'], ['measure', 'measure', 'قياس قبل البرنامج وبعده', 'تقارن النتيجتين وترى ما تغيّر فيك.'], ['ask', 'ask', 'مساعد ذكي', 'يجيب من دروس المنصة ومراجعها، ويذكر لك المصدر.']].map(row).join('')}</ul></section>
+  <section class="stack"><h2>لمن هي؟</h2><dl class="who"><div><dt>للمتدرّب</dt><dd>يتعلّم على مهله، ويعود من أي جهاز إلى حيث توقّف، ويستلم شهادة عند الإتمام.</dd></div><div><dt>للمدرّب</dt><dd>يفتح دورة ويضع لها خطة، ويتابع تقدّم متدرّبيه ويراجع واجباتهم.</dd></div><div><dt>لمركز التدريب</dt><dd>له مساحته المستقلة ورابط تسجيله، ولا ترى جهة بيانات غيرها.</dd></div></dl></section>
+  <section class="stack"><h2>بماذا نعدك؟</h2><ul class="vows"><li><b>مجانية.</b> لا اشتراك ولا إعلانات.</li><li><b>بياناتك لك.</b> لا أدوات تتبّع، ويمكنك حذف حسابك متى شئت. <a href="#privacy">ماذا نحفظ ومن يراه؟</a></li><li><b>الكلام بمصدره.</b> مع كل آية موضعها، ومع كل نقل صاحبه. <a href="#refs">افتح المراجع</a></li></ul></section>
+  <section class="band made"><div class="stack"><h2>كيف صُنعت؟</h2><p>برمجها <b>مهند</b> بأسلوب «البرمجة بالمحادثة» <bdi>(Vibe Coding)</bdi>: يصف الفكرة بالكلام، فيكتب <b>Claude</b>، مساعد الذكاء الاصطناعي من Anthropic، الشيفرة معه، ثم تُجرَّب وتُحسَّن خطوة بعد خطوة.</p><p class="fine">الشيفرة منشورة لمن يريد الاطلاع عليها. وClaude أداة استُعملت في البناء، وليست Anthropic مالكة للمنصة ولا راعية لها.</p><div class="row"><a class="btn line" href="https://github.com/m08ij/tazkiya" target="_blank" rel="noopener">شاهد الشيفرة على GitHub</a></div></div>${lamp(.9)}</section></div>`)];
+};
+
 /* الشهادة */
 P.cert = () => {
   const left = C.filter(u => !full(u));
@@ -253,7 +265,7 @@ P.sources = () => ['المراجع', page('المراجع ومنهج التوث�
 const TAB = { l: 'path', q: 'path', t: 'path', j: 'journey', now: 'tools', cards: 'tools', journal: 'tools', measure: 'tools', join: 'class', data: 'account', privacy: 'account' };
 const TABS = [['home', 'الرئيسية'], ['path', 'المسار'], ['journey', 'الرحلة'], ['tools', 'أدواتي'], ['class', 'دورتي']];
 /* شرح قصير لكل باب، يظهر في قائمة الهاتف */
-const WHAT = { home: 'خطوتك التالية', path: 'الدروس والاختبارات', journey: 'مواقف تختار فيها', tools: 'محاسبة وحفظ كل يوم', daily: 'خطوة صغيرة كل يوم', class: 'دورتك ومدرّبك', staff: 'الطلبات والأعضاء', orgs: 'كل المراكز', refs: 'الكتب والمحاضرات', ask: 'اسأل وخذ الجواب بمرجعه', cert: 'شهادتك عند الإتمام', search: 'كلمة في كل الدروس' };
+const WHAT = { about: 'ما هي وكيف صُنعت', home: 'خطوتك التالية', path: 'الدروس والاختبارات', journey: 'مواقف تختار فيها', tools: 'محاسبة وحفظ كل يوم', daily: 'خطوة صغيرة كل يوم', class: 'دورتك ومدرّبك', staff: 'الطلبات والأعضاء', orgs: 'كل المراكز', refs: 'الكتب والمحاضرات', ask: 'اسأل وخذ الجواب بمرجعه', cert: 'شهادتك عند الإتمام', search: 'كلمة في كل الدروس' };
 const SIZE = [['عادي', 0], ['كبير', 1], ['أكبر', 2]], applyZoom = () => { document.documentElement.dataset.zoom = S.zoom || 0; };
 function drawNav(r = route) {
   const own = APP.navs?.() || {}, at = h => (TAB[r] || r) === h ? ' aria-current="page"' : '', n = h => own.badge?.[h] ? `<b class="cnt">${own.badge[h]}<span class="vh"> بانتظارك</span></b>` : '';
@@ -268,8 +280,8 @@ function render(keep) {
   if (r !== 'j') trip = null; if (r !== 'q') qz = null; if (r !== 'now') nw = null; if (r !== 'cards') cd = null; route = r; if (r !== 'measure') measuring = null; if (r !== 'journal') wk = 0;
   const own = Object.prototype.hasOwnProperty.call(P, r);
   const out = (own && P[r](id)) || ['غير موجودة', page('هذه الصفحة غير موجودة', 'ربما تغيّر الرابط.', '<a class="btn" href="#path">افتح المسار</a>')];
-  document.title = `${out[0]} | منصة تزكية`; main.innerHTML = out[1]; out[2]?.(); first = false;
-  if (!keep && !matchMedia('(prefers-reduced-motion:reduce)').matches) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  const boot = first; document.title = `${out[0]} | منصة تزكية`; const h0 = $('.boot h1'); main.innerHTML = out[1]; const h1 = h0 && $('.hero h1'); if (h1?.textContent === h0?.textContent) h1?.replaceWith(h0); out[2]?.(); first = false;
+  if (!keep && !boot && !matchMedia('(prefers-reduced-motion:reduce)').matches) main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   drawNav(r); APP.afterRender?.(); $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false'); APP.hush?.();
   if (!keep) { scrollTo({ top: 0, behavior: 'instant' }); main.focus({ preventScroll: true }); APP.motion?.(main); }
 }

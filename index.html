@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/e1V2Xi6NRgY7cJfl/a7gugg2VgwbTVlGV7HYnUZ8Rg=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob: https:; connect-src 'self' https://pmlrkawjoyyxtibcxprx.supabase.co https://lh3.googleusercontent.com; frame-src https://www.youtube-nocookie.com https://drive.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sEVCZyy0Pz9b4zWHvesfUZRJQoTTe6nNWJ5gpgeS7yM=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob: https:; connect-src 'self' https://pmlrkawjoyyxtibcxprx.supabase.co https://lh3.googleusercontent.com; frame-src https://www.youtube-nocookie.com https://drive.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>منصة تزكية</title>
 <meta name="description" content="برنامج تدريبي مجاني من ثماني وحدات عن النفس والروح والعقل: دروس واختبارات ومواقف تفاعلية ودفتر محاسبة وشهادة إتمام.">
@@ -14,13 +14,16 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/180.png">
-<meta property="og:image" content="https://m08ij.github.io/tazkiya/icons/512.png">
+<meta property="og:url" content="https://m08ij.github.io/tazkiya/">
+<meta property="og:image" content="https://m08ij.github.io/tazkiya/icons/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://pmlrkawjoyyxtibcxprx.supabase.co" crossorigin>
 <link rel="preload" href="fonts/alexandria-500-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-arabic-400-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/fonts.css?v=18">
-<link rel="stylesheet" href="css/app.css?v=18">
-<script>try{var t=JSON.parse(localStorage.getItem('tazkiya')||'{}').theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="css/app.css?v=19">
+<script>try{var t=JSON.parse(localStorage.getItem('tazkiya')||'{}').theme;if(t)document.documentElement.dataset.theme=t;if(!/^#?(home)?$/.test(location.hash)||localStorage.getItem('tazkiya-auth'))document.documentElement.classList.add('nb')}catch(e){}</script>
 </head>
 <body>
 <a class="skip" href="#main">انتقل إلى المحتوى</a>
@@ -31,19 +34,20 @@
   <a id="acct" href="#account">دخول</a>
   <button id="theme" type="button"></button>
 </div></header>
-<main id="main" tabindex="-1"><noscript><p class="wrap">تحتاج المنصة إلى تفعيل JavaScript في المتصفح.</p></noscript></main>
+<main id="main" tabindex="-1"><section class="hero boot"><div class="wrap"><div class="say"><h1>من خاطرة عابرة إلى نفس مطمئنة</h1><p>برنامج تدريبي من ثماني وحدات عن النفس والروح والعقل، في ضوء القرآن والسنة وكلام العلماء.</p></div><div class="climb"></div></div></section><noscript><p class="wrap">تحتاج المنصة إلى تفعيل JavaScript في المتصفح.</p></noscript></main>
 <footer class="foot"><div class="wrap">
   <p>يُحفظ تقدّمك في متصفحك، وفي حسابك إن أنشأت حسابًا.</p>
-  <p class="row"><a href="#refs">المراجع</a><a href="#privacy">الخصوصية</a><a href="#verify">التحقق من شهادة</a><a href="#data">بياناتي</a></p>
+  <p class="row"><a href="#about">عن المنصة</a><a href="#refs">المراجع</a><a href="#privacy">الخصوصية</a><a href="#verify">التحقق من شهادة</a><a href="#data">بياناتي</a></p>
+  <p class="by">برمجة مهند، بأسلوب Vibe Coding وبمساعدة Claude. <a href="#about">كيف صُنعت؟</a></p>
 </div></footer>
 <nav id="tabs" aria-label="تنقّل سريع"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="js/course.js?v=18"></script>
-<script src="js/ayat.js?v=18"></script>
-<script src="js/art.js?v=18"></script>
-<script src="js/app.js?v=18"></script>
-<script src="js/extra.js?v=18"></script>
-<script src="js/daily.js?v=18"></script>
-<script src="js/class.js?v=18"></script>
+<script src="js/course.js?v=19"></script>
+<script src="js/ayat.js?v=19"></script>
+<script src="js/art.js?v=19"></script>
+<script src="js/app.js?v=19"></script>
+<script src="js/extra.js?v=19"></script>
+<script src="js/daily.js?v=19"></script>
+<script src="js/class.js?v=19"></script>
 </body>
 </html>

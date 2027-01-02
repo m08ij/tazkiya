@@ -47,7 +47,10 @@ const me = async (req: Request) => {
   const t = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!t) return null;
   const { data } = await db.auth.getUser(t);
-  return data.user;
+  if (!data.user) return null;
+  // الرمز متحقَّق منه في السطر السابق. من فعّل التحقق بخطوتين ولم يُكمله لا ينفّذ شيئًا هنا
+  const aal = (() => { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal; } catch { return ""; } })();
+  return { ...data.user, weak: aal !== "aal2" && !!data.user.factors?.some((f) => f.status === "verified") };
 };
 
 Deno.serve(async (req) => {
@@ -93,22 +96,25 @@ Deno.serve(async (req) => {
 
     const user = await me(req);
     if (!user) return fail("auth", 401);
+    if (user.weak) return fail("mfa", 403);
     if (b.action === "newcode") return out({ code: await setCode(user.id, null) });
     if (b.action === "checkpass") return await limited("chk:" + user.id, 30, 60) ? fail("slow", 429) : !okPass ? fail("password") : await leaked(password) ? fail("common") : out({ ok: true });
     const { data: my } = await db.from("profiles").select("name,role,super,org_id").eq("id", user.id).single();
     const boss = my?.role === "developer" || my?.super === true, staff = boss || my?.role === "manager";
 
     // المسؤول يدير حسابات جهته، والمشرف العام والمطوّر كل الجهات. رمز المشرف العام يصدره المطوّر وحده. كل إجراء يُسجَّل.
-    if (b.action === "staff_code" || b.action === "staff_delete") {
+    if (b.action === "staff_code" || b.action === "staff_delete" || b.action === "staff_mfa") {
       if (!staff) return fail("not_staff", 403);
       const { data: t } = await db.from("profiles").select("id,name,role,approved,super,org_id").eq("id", String(b.user || "")).maybeSingle();
-      const isCode = b.action === "staff_code";
+      const isCode = b.action !== "staff_delete", isMfa = b.action === "staff_mfa";
       const mine = t && t.id !== user.id && (boss || t.org_id === my!.org_id);
       const can = mine && (t.role === "trainee" || (isCode && t.role !== "developer" && (t.super ? my!.role === "developer" : t.role === "trainer" || boss)));
       if (!can) return fail("not_allowed", 403);
-      const { error } = await db.from("admin_log").insert({ admin_name: my!.name, action: isCode ? "code" : t.approved ? "delete" : "reject", target: t.name, org_id: t.org_id });
+      const { error } = await db.from("admin_log").insert({ admin_name: my!.name, action: isMfa ? "mfa_off" : isCode ? "code" : t.approved ? "delete" : "reject", target: t.name, org_id: t.org_id });
       if (error) throw error;
-      if (isCode) return out({ code: await setCode(t.id, my!.name) });
+      const factors = isCode ? (await db.auth.admin.mfa.listFactors({ userId: t.id })).data?.factors ?? [] : [];
+      if (isMfa) { for (const f of factors) { const r = await db.auth.admin.mfa.deleteFactor({ id: f.id, userId: t.id }); if (r.error) throw r.error; } return out({ ok: true }); }
+      if (isCode) return out({ code: await setCode(t.id, my!.name), mfa: factors.some((f) => f.status === "verified") });
       const r = await db.auth.admin.deleteUser(t.id);
       return r.error ? fail("server", 500) : out({ ok: true });
     }
